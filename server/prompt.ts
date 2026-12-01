@@ -12,6 +12,7 @@ import {
   type ContextRequest,
 } from './context.ts'
 import { markUsed, renderFacts, type FactOp } from './facts.ts'
+import { renderCard } from './plates.ts'
 import { readEvents } from './events.ts'
 import { selectFactsSync } from './retriever.ts'
 import type { SharedKind } from './shared-memory.ts'
@@ -61,9 +62,15 @@ export interface ChatPayload {
 /**
  * 全局性别设定：用户默认是女性，角色是男性。
  * 人设存在前端（可被用户改写），所以这句由服务端统一注入，保证任何 persona 下都不会搞错人称。
+ *
+ * 第二人称那条是硬规矩：角色跟用户说话时永远用「你」，不许用「她」。
+ * 用「她」等于把用户当成第三方在谈论，关系立刻变成旁观；而且模型一旦在回复里
+ * 用第三人称称呼用户，下一轮就会顺着这个视角继续滑，越滑越远。
  */
 export const GENDER_NOTE =
-  '人称设定（任何情况下都成立）：用户是女生，提到她时用「她」；你是男生，自称「我」，不要用「他」指代用户。'
+  '人称设定（任何情况下都成立）：用户是女生，你是男生，自称「我」。' +
+  '你跟她说话时永远用第二人称「你」，绝对不要用「她」称呼她 —— 哪怕是在转述、' +
+  '自言自语、写备忘、写日记里也不行。只有在你跟别人提到她、而她不在场时，才用「她」。'
 
 /**
  * 事实库注入块：按查询（最近对话）挑相关事实，分组渲染，并刷新使用时间。
@@ -458,6 +465,18 @@ const chatProviders: ContextProvider[] = [
     collect: () => ({ candidates: [{ id: 'chat:gender', kind: 'rule', text: GENDER_NOTE }] }),
   },
   {
+    id: 'chat:card',
+    kind: 'card',
+    // 钉在 required 段、facts 之前：先知道「怎么跟她说话」，再知道「她是谁」。
+    // 顺序反了模型容易先被事实带跑，语气变成念档案。
+    required: true,
+    slot: 45,
+    collect: () => {
+      const text = renderCard()
+      return { candidates: text ? [{ id: 'chat:card', kind: 'card', text }] : [] }
+    },
+  },
+  {
     id: 'chat:affection',
     kind: 'affection',
     required: true,
@@ -696,7 +715,7 @@ export function toChatMessages(payload: ChatPayload) {
  * 抽取提示词：一次调用同时产出事实库操作（OPS）和「有保质期的事」（EVENTS）。
  * 事实用带编号的目录做参照，模型只写 A/U/D 行，比让它重写整段摘要省 token 且可增删。
  */
-export function buildExtractPrompt(catalog: string, worldbook?: string): string {
+export function buildExtractPrompt(catalog: string, worldbook?: string, card?: string): string {
   return [
     '你在整理一段对话，维护一个关于用户的事实库。',
     '当前事实库（带编号）：',
@@ -706,7 +725,7 @@ export function buildExtractPrompt(catalog: string, worldbook?: string): string 
         worldbook +
         '\n'
       : '',
-    '输出两部分：',
+    '输出四部分：',
     '第一部分：先输出标记 <<<OPS>>>，之后每行一条对事实库的操作：',
     'A|分类|内容（新增一条事实，40 字以内，自包含、以后单独看也懂）',
     'U|编号|内容（已有事实变了，用新内容覆盖）',
@@ -738,6 +757,24 @@ export function buildExtractPrompt(catalog: string, worldbook?: string): string 
     '重要度写 1-5：随口一提的写 1-2，值得记一阵子的写 3，她明显在意或第一次发生的写 4-5。',
     '这一部分要求最严：必须是用户消息里明确提到过的共同经历，只许把她说过的话压缩成一句，不许补细节、不许推测结果、不许把她单方面的事算进来。',
     '没有这种共同经历就只输出 <<<SHARED>>> 这一行，下面什么都不写 —— 这也是最常见的正确输出。',
+    '',
+    '第四部分：另起一行输出标记 <<<CARD>>>，重写「你对你们之间是怎么相处的」的印象。',
+    '当前底稿（带编号）：',
+    card ?? '（还没有底稿）',
+    '格式：一行一条，最多 10 条，每条 40 字以内，不带编号。',
+    '这是全量重写，不是增量：你写出来的就是新的全部。旧的还准就照原样再写一遍（可以改措辞），',
+    '不准了就不写 —— 没被写出来的会自动消失。有新发现就加进去。',
+    '写什么：',
+    '- 你观察到的她的具体样子：她怎么说话、什么时候会停一下、什么事她不爱提、什么话她说过之后又收回去。',
+    '- 你们之间的默契：哪些事不用解释、哪些话你不说、哪些话题你们绕开走。',
+    '不写什么（写了会被直接丢掉）：',
+    '- 不写你们是什么关系。不许出现「我们是……」「她是我……的」「恋人」「朋友」「在一起」这类说法。',
+    '  关系不是靠命名维持的，是靠这些具体的细节。一旦给它起了名字，它就变成设定，不再是活的。',
+    '- 不写对她的性格评价。「她很温柔」「她有点敏感」是贴标签，不是印象。',
+    '  要写就写你看到的样子：「她生气的时候声音会变轻，然后就不说话了」。',
+    '- 不写一次性的安排和约定，那些有别的地方记。',
+    '- 不写你猜的、她没说过的。只写你确实观察到的。',
+    '想不出新的就少写几条，不用凑满 10 条。一条都没有就只输出 <<<CARD>>> 这一行。',
   ].join('\n')
 }
 
@@ -757,6 +794,7 @@ export interface ExtractedShared {
 const OPS_MARK = '<<<OPS>>>'
 const EVENTS_MARK = '<<<EVENTS>>>'
 const SHARED_MARK = '<<<SHARED>>>'
+const CARD_MARK = '<<<CARD>>>'
 
 const SHARED_KINDS: SharedKind[] = ['game', 'story', 'reading', 'journal']
 
@@ -766,22 +804,25 @@ function normSharedKind(raw: string): SharedKind | null {
   return null
 }
 
-/** 解析抽取输出：OPS 段 → 事实操作，EVENTS 段 → 时效事件，SHARED 段 → 共同记忆。模型不守格式时返回空。 */
+/** 解析抽取输出：OPS 段 → 事实操作，EVENTS 段 → 时效事件，SHARED 段 → 共同记忆，CARD 段 → 关系底稿。模型不守格式时返回空。 */
 export function parseExtraction(raw: string): {
   ops: FactOp[]
   loops: ExtractedLoop[]
   shared: ExtractedShared[]
+  card: string[]
 } {
   const ops: FactOp[] = []
   const loops: ExtractedLoop[] = []
   const shared: ExtractedShared[] = []
+  const card: string[] = []
   const opsIdx = raw.indexOf(OPS_MARK)
   const eventsIdx = raw.indexOf(EVENTS_MARK)
   const sharedIdx = raw.indexOf(SHARED_MARK)
+  const cardIdx = raw.indexOf(CARD_MARK)
   // 段落边界按标记出现的先后切，缺某一段就顺延到下一段或结尾
-  const bounds = [eventsIdx, sharedIdx].filter((i) => i > opsIdx)
+  const bounds = [eventsIdx, sharedIdx, cardIdx].filter((i) => i > opsIdx)
   const opsEnd = bounds.length ? Math.min(...bounds) : raw.length
-  const eventsEnd = sharedIdx > eventsIdx ? sharedIdx : raw.length
+  const eventsEnd = [sharedIdx, cardIdx].filter((i) => i > eventsIdx).reduce((a, b) => Math.min(a, b), raw.length)
   if (opsIdx >= 0) {
     for (const line of raw.slice(opsIdx + OPS_MARK.length, opsEnd).split('\n')) {
       const cells = line.trim().split('|').map((s) => s.trim())
@@ -816,7 +857,8 @@ export function parseExtraction(raw: string): {
     }
   }
   if (sharedIdx >= 0) {
-    for (const line of raw.slice(sharedIdx + SHARED_MARK.length).split('\n')) {
+    const sharedEnd = cardIdx > sharedIdx ? cardIdx : raw.length
+    for (const line of raw.slice(sharedIdx + SHARED_MARK.length, sharedEnd).split('\n')) {
       const cells = line.trim().split('|').map((s) => s.trim())
       if (cells.length < 4 || cells[0].toUpperCase() !== 'S') continue
       const kind = normSharedKind(cells[1])
@@ -830,7 +872,14 @@ export function parseExtraction(raw: string): {
       })
     }
   }
-  return { ops: ops.slice(0, 12), loops: loops.slice(0, 6), shared: shared.slice(0, 4) }
+  if (cardIdx >= 0) {
+    for (const line of raw.slice(cardIdx + CARD_MARK.length).split('\n')) {
+      const text = line.replace(/^[-•*\d.、\s]+/, '').trim()
+      if (!text) continue
+      card.push(text)
+    }
+  }
+  return { ops: ops.slice(0, 12), loops: loops.slice(0, 6), shared: shared.slice(0, 4), card: card.slice(0, 10) }
 }
 
 function normCat(raw: string): FactOp['category'] {

@@ -54,6 +54,7 @@ import { quizAnswer, quizDevForceComment, quizGiveup, quizStart, quizStatus } fr
 import { deleteRoleplayHistory, listRoleplayHistory } from './roleplay-history.ts'
 import { roleplayCardCatalog, roleplayChoose, roleplayEnd, roleplayStart, roleplayStatus } from './roleplay.ts'
 import { allFacts, CATEGORY_LABEL, clearAllFacts, deleteFact, renderFacts } from './facts.ts'
+import { allCardEntries, deleteCardEntry, clearCard } from './plates.ts'
 import {
   activeLoops,
   ackPulses,
@@ -191,8 +192,9 @@ async function handleChat(req: IncomingMessage, res: ServerResponse) {
   const payload = parse<ChatPayload>(await readBody(req))
   validateChat(payload)
   const lastUser = [...payload.messages].reverse().find((m) => m.role === 'user')
-  // 收到即记账：活跃时间、情绪、抽取计数。生成可能还要等一会儿，
-  // 但「她来过」这件事不能等到那时候才算数
+  // 收到即记账：活跃时间、情绪。生成可能还要等一会儿，
+  // 但「她来过」这件事不能等到那时候才算数。
+  // 抽取计数不在这里加 —— 一轮要等回复真的生成出来才算（见 turn.ts 的 noteExchange）
   if (lastUser) observeIncoming(lastUser.content, lastUser.createdAt ?? Date.now())
   const { dueAt, wokeAt } = replyDueAt()
   const turn = openTurn(payload, dueAt, wokeAt)
@@ -746,7 +748,19 @@ async function handleRequest(req: IncomingMessage, res: ServerResponse) {
             expiresAt: l.expiresAt,
             nudge: l.nudge,
           })),
+          card: allCardEntries().map((e) => ({
+            id: e.id,
+            text: e.text,
+            firstLearnedAt: e.firstLearnedAt,
+            sourceCount: e.sourceCount,
+          })),
         })
+        return
+      }
+      if (req.method === 'POST' && url === '/api/memory/card/delete') {
+        const payload = parse<{ id?: string }>(await readBody(req))
+        if (!payload?.id) throw new LlmError('缺少 id', 400)
+        json(res, 200, { ok: deleteCardEntry(payload.id) })
         return
       }
       if (req.method === 'POST' && url === '/api/memory/facts/delete') {
@@ -764,6 +778,7 @@ async function handleRequest(req: IncomingMessage, res: ServerResponse) {
       }
       if (req.method === 'POST' && url === '/api/memory/wipe') {
         clearAllFacts()
+        clearCard()
         wipeMemory()
         json(res, 200, { ok: true })
         return

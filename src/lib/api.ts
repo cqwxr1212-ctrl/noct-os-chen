@@ -706,9 +706,17 @@ export interface MemoryLoopItem {
   nudge: boolean
 }
 
+export interface MemoryCardItem {
+  id: string
+  text: string
+  firstLearnedAt: number
+  sourceCount: number
+}
+
 export interface MemorySnapshot {
   facts: FactItem[]
   loops: MemoryLoopItem[]
+  card: MemoryCardItem[]
 }
 
 export function getMemory() {
@@ -721,6 +729,10 @@ export function deleteMemoryFact(id: string) {
 
 export function deleteMemoryLoop(id: string) {
   return post<{ ok: boolean }>('/api/memory/loops/delete', { id })
+}
+
+export function deleteMemoryCard(id: string) {
+  return post<{ ok: boolean }>('/api/memory/card/delete', { id })
 }
 
 export function wipeMemory() {

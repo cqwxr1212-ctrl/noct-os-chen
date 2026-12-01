@@ -3,7 +3,7 @@ import type { PointerEvent as ReactPointerEvent } from 'react'
 import type { Character, Settings } from '../lib/types'
 import { clearAll } from '../lib/storage'
 import { downloadBackup, readBackupFile, restoreBackup, summarizeBackup } from '../lib/backup'
-import { getConfig, saveConfig, testConfig, getMails, saveMailSettings, getPulse, savePulseSettings, pokePulse, getAgent, getMemory, deleteMemoryFact, deleteMemoryLoop, wipeMemory, importCharacterCard, getCharacterCard, getWorldbook, saveWorldEntry, deleteWorldEntry, getActionLog, getLlmDebug } from '../lib/api'
+import { getConfig, saveConfig, testConfig, getMails, saveMailSettings, getPulse, savePulseSettings, pokePulse, getAgent, getMemory, deleteMemoryFact, deleteMemoryLoop, deleteMemoryCard, wipeMemory, importCharacterCard, getCharacterCard, getWorldbook, saveWorldEntry, deleteWorldEntry, getActionLog, getLlmDebug } from '../lib/api'
 import type { ActionLogEntry, LlmDebugSnapshot } from '../lib/api'
 import type { AgentSnapshot } from '../lib/api'
 import type { PublicConfig, MailSettings, PulseSettings, MemorySnapshot, WorldEntry, ApiFormat } from '../lib/api'
@@ -351,6 +351,16 @@ export function SettingsApp({ character, onCharacterChange, togetherSince, onTog
       await deleteMemoryLoop(id)
       await loadMemory()
       setMemoryStatus({ kind: 'ok', text: '已删除，他不会再提这件事了。' })
+    } catch (e) {
+      setMemoryStatus({ kind: 'err', text: `删除失败：${e instanceof Error ? e.message : '未知错误'}` })
+    }
+  }
+  const removeCard = async (id: string) => {
+    setMemoryStatus({ kind: 'busy', text: '删除中…' })
+    try {
+      await deleteMemoryCard(id)
+      await loadMemory()
+      setMemoryStatus({ kind: 'ok', text: '已删除，他不会再这样理解你们了。' })
     } catch (e) {
       setMemoryStatus({ kind: 'err', text: `删除失败：${e instanceof Error ? e.message : '未知错误'}` })
     }
@@ -1061,10 +1071,28 @@ export function SettingsApp({ character, onCharacterChange, togetherSince, onTog
             ))}
           </div>
         )}
-        {memory && memory.facts.length === 0 && memory.loops.length === 0 && (
+        {memory && memory.card.length > 0 && (
+          <>
+            <p className="settings-hint" style={{ marginTop: 12 }}>
+              他对你们之间怎么相处的印象。这些他早就知道，不会主动说出来，只影响他说话的语气和分寸。
+            </p>
+            <div className="memory-list">
+              {memory.card.map((c) => (
+                <div className="memory-item" key={c.id}>
+                  <span className="memory-tag">底稿</span>
+                  <span className="memory-text">{c.text}</span>
+                  <button className="memory-del" onClick={() => void removeCard(c.id)} aria-label="删除这条底稿">
+                    删除
+                  </button>
+                </div>
+              ))}
+            </div>
+          </>
+        )}
+        {memory && memory.facts.length === 0 && memory.loops.length === 0 && memory.card.length === 0 && (
           <p className="settings-hint">他现在还没有记下任何事。</p>
         )}
-        {memory && (memory.facts.length > 0 || memory.loops.length > 0) && (
+        {memory && (memory.facts.length > 0 || memory.loops.length > 0 || memory.card.length > 0) && (
           <button
             className="chip"
             style={{ alignSelf: 'flex-start' }}

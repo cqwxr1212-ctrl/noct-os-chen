@@ -4,6 +4,7 @@ import { buildExtractPrompt, parseExtraction } from './prompt.ts'
 import { allFacts, applyOps, renderCatalog } from './facts.ts'
 import { addLoops, markExtracted } from './agent.ts'
 import { addShared } from './shared-memory.ts'
+import { replaceCard, renderCardCatalog } from './plates.ts'
 import { worldbookDigest } from './worldbook.ts'
 
 /**
@@ -51,15 +52,20 @@ export async function runExtraction(
       coalesceKey: 'extract',
       label: '记忆抽取',
       messages: [
-        { role: 'system', content: buildExtractPrompt(renderCatalog(catalog), worldbook) },
+        { role: 'system', content: buildExtractPrompt(renderCatalog(catalog), worldbook, renderCardCatalog()) },
         { role: 'user', content: parts.join('\n\n') },
       ],
     })
-    const { ops, loops, shared } = parseExtraction(raw.content)
+    const { ops, loops, shared, card } = parseExtraction(raw.content)
     if (ops.length) applyOps(ops, catalog)
     if (loops.length) addLoops(loops.map((l) => ({ text: l.text, ttlHours: l.ttlHours, nudge: l.nudge })))
     // 共同记忆只吃用户原话压缩出来的句子，addShared 内部还会做一次去重
     for (const s of shared) addShared({ kind: s.kind, text: s.text, weight: s.weight })
+    // 底稿是全量重写：模型没写出来的旧条目自动淘汰。空列表时 replaceCard 会保留旧的
+    if (card.length) {
+      const r = replaceCard(card)
+      if (r.rejected.length) console.log('[extract] 底稿丢弃：', r.rejected.join(' / '))
+    }
     markExtracted()
   } catch (err) {
     console.warn('[extract] 抽取失败，下次再试：', err instanceof Error ? err.message : err)
