@@ -32,6 +32,9 @@ public/noct-os-rootCA.pem
 # 作者本机的 launchd 开发服务说明（个人环境，不随仓库分发）
 docs/开发服务管理.md
 
+# 个人待办（不随仓库分发）
+docs/TODO.md
+
 # Editor directories and files
 .vscode/*
 !.vscode/extensions.json
