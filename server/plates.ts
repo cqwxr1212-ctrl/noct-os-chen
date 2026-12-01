@@ -114,6 +114,48 @@ export function cardReject(text: string): string | null {
 const file = (): string =>
   process.env.CARD_FILE ?? resolve(process.cwd(), 'data', 'card.json')
 
+/**
+ * 开关：关掉之后底稿照常抽取、照常存盘，只是不注入提示词。
+ *
+ * 存在的意义是归因。开着和关着各跑一段同样的对话，才能说清回复的变化
+ * 是底稿带来的，还是那天模型心情好。默认开。
+ */
+const SWITCH = (): string =>
+  process.env.CARD_SWITCH_FILE ?? resolve(process.cwd(), 'data', 'card-switch.json')
+
+let enabled: boolean | null = null
+
+export function cardEnabled(): boolean {
+  if (enabled !== null) return enabled
+  try {
+    const path = SWITCH()
+    if (!existsSync(path)) {
+      enabled = true
+      return enabled
+    }
+    const raw = JSON.parse(readFileSync(path, 'utf8')) as { enabled?: unknown }
+    enabled = raw.enabled !== false
+  } catch {
+    enabled = true
+  }
+  return enabled
+}
+
+export function setCardEnabled(on: boolean): boolean {
+  enabled = on
+  try {
+    writePrivate(SWITCH(), JSON.stringify({ enabled: on }, null, 2))
+  } catch {
+    // 写不进去就只在内存里生效，下次重启回到默认
+  }
+  return enabled
+}
+
+/** 单测用：清掉开关缓存，让下次读取重新走磁盘 */
+export function resetCardSwitchForTest() {
+  enabled = null
+}
+
 let state: CardState | null = null
 
 function uid(): string {

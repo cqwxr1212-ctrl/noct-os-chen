@@ -1,22 +1,27 @@
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
-import { mkdtempSync } from 'node:fs'
+import { mkdtempSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 
 // 落盘指到临时目录，单测不碰 data/
-process.env.CARD_FILE = join(mkdtempSync(join(tmpdir(), 'card-')), 'card.json')
+const TMP = mkdtempSync(join(tmpdir(), 'card-'))
+process.env.CARD_FILE = join(TMP, 'card.json')
+process.env.CARD_SWITCH_FILE = join(TMP, 'card-switch.json')
 
 import {
   MAX_CARD,
   MAX_CARD_TEXT,
   allCardEntries,
+  cardEnabled,
   cardReject,
   clearCard,
   deleteCardEntry,
   renderCard,
   renderCardCatalog,
   replaceCard,
+  resetCardSwitchForTest,
+  setCardEnabled,
   setCardForTest,
 } from './plates.ts'
 
@@ -124,4 +129,28 @@ test('deleteCardEntry / clearCard', () => {
   assert.equal(deleteCardEntry('nope'), false)
   clearCard()
   assert.equal(allCardEntries().length, 0)
+})
+
+// 开关：只决定注不注入，不影响抽取和存盘。默认开，读不到文件也当开。
+
+test('cardEnabled：没有开关文件时默认开', () => {
+  resetCardSwitchForTest()
+  assert.equal(cardEnabled(), true)
+})
+
+test('setCardEnabled：关掉后落盘，清缓存重读仍然是关', () => {
+  resetCardSwitchForTest()
+  assert.equal(setCardEnabled(false), false)
+  resetCardSwitchForTest()
+  assert.equal(cardEnabled(), false)
+  resetCardSwitchForTest()
+  assert.equal(setCardEnabled(true), true)
+  resetCardSwitchForTest()
+  assert.equal(cardEnabled(), true)
+})
+
+test('cardEnabled：开关文件坏了当开，不因为读不懂就静默关掉功能', () => {
+  writeFileSync(process.env.CARD_SWITCH_FILE!, '{ 这不是 json', 'utf8')
+  resetCardSwitchForTest()
+  assert.equal(cardEnabled(), true)
 })

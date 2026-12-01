@@ -12,7 +12,7 @@ import {
   type ContextRequest,
 } from './context.ts'
 import { markUsed, renderFacts, type FactOp } from './facts.ts'
-import { renderCard } from './plates.ts'
+import { cardEnabled, renderCard } from './plates.ts'
 import { readEvents } from './events.ts'
 import { selectFactsSync } from './retriever.ts'
 import type { SharedKind } from './shared-memory.ts'
@@ -472,6 +472,8 @@ const chatProviders: ContextProvider[] = [
     required: true,
     slot: 45,
     collect: () => {
+      // 开关关掉时整块不出现，提示词和没这层功能时逐字节一致
+      if (!cardEnabled()) return { candidates: [] }
       const text = renderCard()
       return { candidates: text ? [{ id: 'chat:card', kind: 'card', text }] : [] }
     },
@@ -819,10 +821,19 @@ export function parseExtraction(raw: string): {
   const eventsIdx = raw.indexOf(EVENTS_MARK)
   const sharedIdx = raw.indexOf(SHARED_MARK)
   const cardIdx = raw.indexOf(CARD_MARK)
-  // 段落边界按标记出现的先后切，缺某一段就顺延到下一段或结尾
-  const bounds = [eventsIdx, sharedIdx, cardIdx].filter((i) => i > opsIdx)
-  const opsEnd = bounds.length ? Math.min(...bounds) : raw.length
-  const eventsEnd = [sharedIdx, cardIdx].filter((i) => i > eventsIdx).reduce((a, b) => Math.min(a, b), raw.length)
+  // 段落边界：每段都切到「所有标记里排在它后面的第一个」为止。
+  // 不能假设模型按 OPS→EVENTS→SHARED→CARD 的顺序输出 —— 顺序一乱，
+  // 按固定顺序算的边界就会把下一段的内容吞进来。
+  const marks = [opsIdx, eventsIdx, sharedIdx, cardIdx].filter((i) => i >= 0).sort((a, b) => a - b)
+  const endOf = (idx: number): number => {
+    if (idx < 0) return -1
+    for (const m of marks) if (m > idx) return m
+    return raw.length
+  }
+  const opsEnd = endOf(opsIdx)
+  const eventsEnd = endOf(eventsIdx)
+  const sharedEnd = endOf(sharedIdx)
+  const cardEnd = endOf(cardIdx)
   if (opsIdx >= 0) {
     for (const line of raw.slice(opsIdx + OPS_MARK.length, opsEnd).split('\n')) {
       const cells = line.trim().split('|').map((s) => s.trim())
@@ -857,7 +868,6 @@ export function parseExtraction(raw: string): {
     }
   }
   if (sharedIdx >= 0) {
-    const sharedEnd = cardIdx > sharedIdx ? cardIdx : raw.length
     for (const line of raw.slice(sharedIdx + SHARED_MARK.length, sharedEnd).split('\n')) {
       const cells = line.trim().split('|').map((s) => s.trim())
       if (cells.length < 4 || cells[0].toUpperCase() !== 'S') continue
@@ -873,7 +883,7 @@ export function parseExtraction(raw: string): {
     }
   }
   if (cardIdx >= 0) {
-    for (const line of raw.slice(cardIdx + CARD_MARK.length).split('\n')) {
+    for (const line of raw.slice(cardIdx + CARD_MARK.length, cardEnd).split('\n')) {
       const text = line.replace(/^[-•*\d.、\s]+/, '').trim()
       if (!text) continue
       card.push(text)

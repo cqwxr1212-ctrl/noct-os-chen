@@ -717,6 +717,8 @@ export interface MemorySnapshot {
   facts: FactItem[]
   loops: MemoryLoopItem[]
   card: MemoryCardItem[]
+  /** 底稿是否注入提示词。关掉只是不注入，内容照常抽取和保存 */
+  cardEnabled: boolean
 }
 
 export function getMemory() {
@@ -733,6 +735,10 @@ export function deleteMemoryLoop(id: string) {
 
 export function deleteMemoryCard(id: string) {
   return post<{ ok: boolean }>('/api/memory/card/delete', { id })
+}
+
+export function setMemoryCardEnabled(enabled: boolean) {
+  return post<{ enabled: boolean }>('/api/memory/card/enabled', { enabled })
 }
 
 export function wipeMemory() {

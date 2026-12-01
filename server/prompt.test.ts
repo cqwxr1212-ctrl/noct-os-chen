@@ -110,3 +110,83 @@ test('buildSystemPrompt：带 wokeAt 时注入刚醒提示，并标出她发消�
   assert.ok(prompt.includes('你是刚醒过来才看到'))
   assert.ok(prompt.includes('别装作一直在线'))
 })
+
+// CARD 段：关系底稿。模型输出的是「整张新列表」，解析只管把行洗干净。
+
+test('CARD 段：编号、项目符号、空行都剥掉', () => {
+  const raw = [
+    '<<<OPS>>>',
+    '<<<CARD>>>',
+    '1. 她说话前会停半秒',
+    '- 她生气的时候声音会变轻',
+    '• 有些事不用解释她也懂',
+    '2、她不喜欢被追问',
+    '',
+    '   ',
+  ].join('\n')
+  const { card } = parseExtraction(raw)
+  assert.deepEqual(card, [
+    '她说话前会停半秒',
+    '她生气的时候声音会变轻',
+    '有些事不用解释她也懂',
+    '她不喜欢被追问',
+  ])
+})
+
+test('CARD 段：没有标记时为空，且不影响 OPS / SHARED', () => {
+  const raw = ['<<<OPS>>>', 'A|pref|爱喝美式', '<<<SHARED>>>', 'S|story|4|一起演完了AU'].join('\n')
+  const { ops, shared, card } = parseExtraction(raw)
+  assert.equal(ops.length, 1)
+  assert.equal(shared.length, 1)
+  assert.deepEqual(card, [])
+})
+
+test('CARD 段：最多收 10 条', () => {
+  const lines = Array.from({ length: 14 }, (_, i) => `第${i}条印象`)
+  const { card } = parseExtraction(['<<<CARD>>>', ...lines].join('\n'))
+  assert.equal(card.length, 10)
+  assert.equal(card[0], '第0条印象')
+})
+
+// 模型不保证按 OPS→EVENTS→SHARED→CARD 的顺序输出。顺序一乱，
+// 按固定顺序算的边界就会把下一段的内容吞进来。
+test('CARD 段排在 SHARED 前面：两边都不串味', () => {
+  const raw = [
+    '<<<OPS>>>',
+    'A|pref|爱喝美式',
+    '<<<CARD>>>',
+    '她说话前会停半秒',
+    'S|story|4|这条长得像共同记忆，但它是底稿',
+    '<<<SHARED>>>',
+    'S|story|4|一起演完了AU《雨夜出租车》',
+  ].join('\n')
+  const { ops, shared, card } = parseExtraction(raw)
+  assert.equal(ops.length, 1)
+  assert.deepEqual(card, ['她说话前会停半秒', 'S|story|4|这条长得像共同记忆，但它是底稿'])
+  assert.deepEqual(shared.map((s) => s.text), ['一起演完了AU《雨夜出租车》'])
+})
+
+test('CARD 段排在 EVENTS 前面：EVENTS 不吞底稿', () => {
+  const raw = [
+    '<<<CARD>>>',
+    '她说话前会停半秒',
+    '<<<EVENTS>>>',
+    '- 她周五搬家|72',
+  ].join('\n')
+  const { loops, card } = parseExtraction(raw)
+  assert.deepEqual(card, ['她说话前会停半秒'])
+  assert.equal(loops.length, 1)
+  assert.equal(loops[0].text, '她周五搬家')
+})
+
+test('CARD 段在最后：吃到结尾，不吞前面的 SHARED', () => {
+  const raw = [
+    '<<<SHARED>>>',
+    'S|game|3|一起下完了那盘棋',
+    '<<<CARD>>>',
+    '她赢了会装作没赢',
+  ].join('\n')
+  const { shared, card } = parseExtraction(raw)
+  assert.equal(shared.length, 1)
+  assert.deepEqual(card, ['她赢了会装作没赢'])
+})

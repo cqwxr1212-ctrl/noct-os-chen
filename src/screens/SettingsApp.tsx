@@ -3,7 +3,7 @@ import type { PointerEvent as ReactPointerEvent } from 'react'
 import type { Character, Settings } from '../lib/types'
 import { clearAll } from '../lib/storage'
 import { downloadBackup, readBackupFile, restoreBackup, summarizeBackup } from '../lib/backup'
-import { getConfig, saveConfig, testConfig, getMails, saveMailSettings, getPulse, savePulseSettings, pokePulse, getAgent, getMemory, deleteMemoryFact, deleteMemoryLoop, deleteMemoryCard, wipeMemory, importCharacterCard, getCharacterCard, getWorldbook, saveWorldEntry, deleteWorldEntry, getActionLog, getLlmDebug } from '../lib/api'
+import { getConfig, saveConfig, testConfig, getMails, saveMailSettings, getPulse, savePulseSettings, pokePulse, getAgent, getMemory, deleteMemoryFact, deleteMemoryLoop, deleteMemoryCard, setMemoryCardEnabled, wipeMemory, importCharacterCard, getCharacterCard, getWorldbook, saveWorldEntry, deleteWorldEntry, getActionLog, getLlmDebug } from '../lib/api'
 import type { ActionLogEntry, LlmDebugSnapshot } from '../lib/api'
 import type { AgentSnapshot } from '../lib/api'
 import type { PublicConfig, MailSettings, PulseSettings, MemorySnapshot, WorldEntry, ApiFormat } from '../lib/api'
@@ -355,6 +355,17 @@ export function SettingsApp({ character, onCharacterChange, togetherSince, onTog
       setMemoryStatus({ kind: 'err', text: `删除失败：${e instanceof Error ? e.message : '未知错误'}` })
     }
   }
+  const toggleCard = async (on: boolean) => {
+    setMemoryStatus({ kind: 'busy', text: on ? '开启中…' : '关闭中…' })
+    try {
+      await setMemoryCardEnabled(on)
+      await loadMemory()
+      setMemoryStatus({ kind: 'ok', text: on ? '已开启，他会带着这些印象说话。' : '已关闭，这些内容不再影响他说话。' })
+    } catch (e) {
+      setMemoryStatus({ kind: 'err', text: `切换失败：${e instanceof Error ? e.message : '未知错误'}` })
+    }
+  }
+
   const removeCard = async (id: string) => {
     setMemoryStatus({ kind: 'busy', text: '删除中…' })
     try {
@@ -1071,11 +1082,22 @@ export function SettingsApp({ character, onCharacterChange, togetherSince, onTog
             ))}
           </div>
         )}
+        {memory && (
+          <p className="settings-hint" style={{ marginTop: 12 }}>
+            他对你们之间怎么相处的印象。这些他早就知道，不会主动说出来，只影响他说话的语气和分寸。
+          </p>
+        )}
+        {memory && (
+          <button
+            className="chip"
+            style={{ alignSelf: 'flex-start' }}
+            onClick={() => void toggleCard(!memory.cardEnabled)}
+          >
+            {memory.cardEnabled ? '底稿：正在影响他说话' : '底稿：已关闭，不影响他说话'}
+          </button>
+        )}
         {memory && memory.card.length > 0 && (
           <>
-            <p className="settings-hint" style={{ marginTop: 12 }}>
-              他对你们之间怎么相处的印象。这些他早就知道，不会主动说出来，只影响他说话的语气和分寸。
-            </p>
             <div className="memory-list">
               {memory.card.map((c) => (
                 <div className="memory-item" key={c.id}>

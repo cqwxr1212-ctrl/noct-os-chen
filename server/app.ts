@@ -54,7 +54,7 @@ import { quizAnswer, quizDevForceComment, quizGiveup, quizStart, quizStatus } fr
 import { deleteRoleplayHistory, listRoleplayHistory } from './roleplay-history.ts'
 import { roleplayCardCatalog, roleplayChoose, roleplayEnd, roleplayStart, roleplayStatus } from './roleplay.ts'
 import { allFacts, CATEGORY_LABEL, clearAllFacts, deleteFact, renderFacts } from './facts.ts'
-import { allCardEntries, deleteCardEntry, clearCard } from './plates.ts'
+import { allCardEntries, cardEnabled, clearCard, deleteCardEntry, setCardEnabled } from './plates.ts'
 import {
   activeLoops,
   ackPulses,
@@ -754,7 +754,14 @@ async function handleRequest(req: IncomingMessage, res: ServerResponse) {
             firstLearnedAt: e.firstLearnedAt,
             sourceCount: e.sourceCount,
           })),
+          cardEnabled: cardEnabled(),
         })
+        return
+      }
+      if (req.method === 'POST' && url === '/api/memory/card/enabled') {
+        const payload = parse<{ enabled?: boolean }>(await readBody(req))
+        if (typeof payload?.enabled !== 'boolean') throw new LlmError('缺少 enabled', 400)
+        json(res, 200, { enabled: setCardEnabled(payload.enabled) })
         return
       }
       if (req.method === 'POST' && url === '/api/memory/card/delete') {
