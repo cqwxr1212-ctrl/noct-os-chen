@@ -476,6 +476,18 @@
   background: var(--online);
 }
 
+/* 离线：灰点，不发光。在线那个绿点带一点光晕，灰的什么都不带 */
+.peer-status.offline {
+  color: var(--player-dim);
+  opacity: 0.72;
+}
+
+.peer-status.offline .peer-dot {
+  background: var(--player-dim);
+  opacity: 0.55;
+  box-shadow: none;
+}
+
 .peer-action {
   display: grid;
   place-items: center;

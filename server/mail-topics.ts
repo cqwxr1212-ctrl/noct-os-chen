@@ -205,6 +205,8 @@ export interface GateInput {
   /** 她上次出现的时间；没有时传 0 */
   lastUserAt: number
   availability: 'sleeping' | 'busy' | 'free'
+  /** 忙到什么时候（availability = busy 时用）；不在线时就是忙完的点 */
+  busyUntil?: number | null
   /** 距下一封的最短间隔（小时） */
   minHours: number
   /** 最长间隔（小时）：超过它，就算没素材也要写一封，信不能永远不来 */
@@ -250,7 +252,7 @@ export function nextMailAt(input: ScheduleInput): number {
   // 正常路径等不齐就等超时兜底，两者取早的
   let due = Math.min(Math.max(mailReady, chatCool, lonelyOk), Math.max(overdueAt, mailReady))
   // 睡觉时时间条件满足了也写不成（decideMail 里睡觉的判断在超时兜底之前）
-  if (input.availability === 'sleeping') {
+  if (input.availability === 'sleeping' || input.availability === 'busy') {
     due = Math.max(due, input.busyUntil ?? now + 2 * H)
   }
   return Math.max(due, now)
@@ -267,6 +269,8 @@ export function decideMail(input: GateInput): GateDecision {
     return { write: false, reason: `距上一封才 ${Math.round(sinceMail)} 小时` }
   }
   if (input.availability === 'sleeping') return { write: false, reason: '他在睡觉' }
+  // 忙的时候没在看手机：信写了也发不出去，等他忙完
+  if (input.availability === 'busy') return { write: false, reason: '他在忙，没空写信' }
   if (overdue) return { write: true, overdue: true, reason: `距上一封 ${Math.round(sinceMail)} 小时，该写了` }
   // 聊得正热的时候写信是插话：信是聊不到一块儿、或者她很久没来时才伸过来的手
   if (sinceChat < minHours) return { write: false, reason: `${Math.round(sinceChat)} 小时前刚聊过` }

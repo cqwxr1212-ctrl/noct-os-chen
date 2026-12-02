@@ -1451,6 +1451,11 @@
   box-shadow: 0 0 6px rgba(143, 214, 168, 0.7);
 }
 
+:root[data-theme='noct-glass'] .peer-status.offline .peer-dot {
+  background: rgba(232, 226, 240, 0.45);
+  box-shadow: none;
+}
+
 /* 消息区：一整块清透玻璃，壁纸从里面透出来 */
 :root[data-theme='noct-glass'] .chat-scroll {
   padding: 8px 12px 0;

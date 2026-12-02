@@ -307,6 +307,8 @@ test('排期：睡觉时至少排到醒来', () => {
   assert.ok(nextMailAt(sched({ availability: 'sleeping', busyUntil: null })) > NOW)
 })
 
-test('排期：忙碌不算睡觉，不额外推后', () => {
-  assert.equal(nextMailAt(sched({ availability: 'busy', busyUntil: NOW + 5 * H })), NOW)
+test('排期：忙的时候不写信，排到忙完', () => {
+  assert.equal(nextMailAt(sched({ availability: 'busy', busyUntil: NOW + 5 * H })), NOW + 5 * H)
+  // 没有忙完的时间也要往后推，不能排在现在
+  assert.ok(nextMailAt(sched({ availability: 'busy', busyUntil: null })) > NOW)
 })

@@ -69,6 +69,7 @@ import {
   pendingPulses,
   pendingReplies,
   forgetLoop,
+  presence,
   recentChat,
   replyByMessageId,
   syncTimeline,
@@ -176,6 +177,13 @@ const WAKE_JITTER_MS = 90_000
  * 她半夜发的一串话，到早上会自然合成一轮来答。
  */
 function replyDueAt(now = Date.now()): { dueAt: number; wokeAt?: number } {
+  const p = presence(new Date(now))
+  // 不在线：消息先搁着，等他忙完（或睡醒）再一起看，跟睡着是同一套处理
+  if (!p.online) {
+    const back = p.until ?? busyUntil(new Date(now)) ?? now + REPLY_DEBOUNCE_MS
+    const dueAt = Math.max(back, now + REPLY_DEBOUNCE_MS) + Math.round(Math.random() * WAKE_JITTER_MS)
+    return { dueAt, wokeAt: back }
+  }
   if (availability(new Date(now)) !== 'sleeping') return { dueAt: now + REPLY_DEBOUNCE_MS }
   const wake = busyUntil(new Date(now)) ?? now + REPLY_DEBOUNCE_MS
   const dueAt = Math.max(wake, now + REPLY_DEBOUNCE_MS) + Math.round(Math.random() * WAKE_JITTER_MS)
@@ -1236,9 +1244,10 @@ setLettersProvider(recentLettersText)
 // 写信的闸门：到点了还要看「现在写合不合适」，以及有什么真事可写
 setMailGateProvider(() => {
   const snap = agentSnapshot()
+  const here = presence()
   return {
-    availability: snap.availability,
-    busyUntil: snap.busyUntil ?? null,
+    availability: here.online ? snap.availability : 'busy',
+    busyUntil: here.online ? (snap.busyUntil ?? null) : here.until,
     lastChatAt: Math.max(snap.lastUserAt ?? 0, snap.lastCharAt ?? 0),
     lastUserAt: snap.lastUserAt ?? 0,
     recentChat: recentChat().slice(-14).map((m) => `${m.role === 'user' ? '她' : '我'}：${m.content}`),

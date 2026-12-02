@@ -1138,6 +1138,35 @@ export function availability(now = new Date()): Availability {
   return slot?.busy ? 'busy' : 'free'
 }
 
+/**
+ * 他这会儿在不在线（聊天窗口顶上那个灰点）。
+ *
+ * 和 availability 分开：availability 是「能不能回消息」的硬闸门，忙的时候
+ * 照样会回，只是慢；在线状态是给人看的，忙的时候他本来就可能没在看手机。
+ * 所以忙的时段按一个固定概率掉线，掉线期间不接新消息，等忙完再一起看。
+ *
+ * 概率按「忙的时段」算，不是按每次请求算 —— 否则刷新一下页面状态就变了。
+ * 同一个时段、同一天，结果恒定；换一天重新掷骰子。
+ */
+const OFFLINE_WHILE_BUSY = 0.35
+
+export function presence(now = new Date()): { online: boolean; until: number | null } {
+  const p = activePlan(now)
+  if (!p) return { online: true, until: null }
+  const t = now.getTime()
+  if (t < p.wakeAt || t > p.sleepAt) return { online: false, until: null }
+  const slot = p.slots.find((x) => t >= x.start && t < x.end)
+  if (!slot?.busy) return { online: true, until: null }
+  const seed = `${p.day}:${slot.start}:${slot.title}`
+  let h = 2166136261
+  for (let i = 0; i < seed.length; i++) {
+    h ^= seed.charCodeAt(i)
+    h = Math.imul(h, 16777619)
+  }
+  const roll = ((h >>> 0) % 1000) / 1000
+  return roll < OFFLINE_WHILE_BUSY ? { online: false, until: slot.end } : { online: true, until: null }
+}
+
 /** 忙/睡到什么时候：空闲返回 null。调度器用它决定下次决策时间 */
 export function busyUntil(now = new Date()): number | null {
   const p = activePlan(now)
@@ -1594,6 +1623,7 @@ export function agentSnapshot() {
     dayPlan: todayPlan(now),
     availability: availability(now),
     busyUntil: busyUntil(now),
+    presence: presence(now),
     pulse: s.pulse,
     lastUserAt: s.lastUserAt,
     lastSeenAt: s.lastSeenAt,

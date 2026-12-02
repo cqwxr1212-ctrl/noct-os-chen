@@ -465,6 +465,8 @@ export interface AgentSnapshot {
   dayPlan: DayPlan | null
   availability: 'sleeping' | 'busy' | 'free'
   busyUntil: number | null
+  /** 此刻在不在线（聊天窗口顶上的灰点）；忙的时候有概率掉线，until 是忙完的点 */
+  presence: { online: boolean; until: number | null }
   pulse: PulseSettings
   lastUserAt: number
   lastSeenAt: number

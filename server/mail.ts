@@ -462,6 +462,7 @@ export function startMailScheduler() {
       lastChatAt: g?.lastChatAt ?? 0,
       lastUserAt: g?.lastUserAt ?? 0,
       availability: g?.availability ?? 'free',
+      busyUntil: g?.busyUntil ?? null,
       minHours: st.settings.minHours,
       maxHours: st.settings.maxHours,
     })
