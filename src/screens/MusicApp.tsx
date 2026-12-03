@@ -201,7 +201,7 @@ export function MusicApp({ characterName, onBack }: Props) {
         {editing && draft ? (
           <div className="music-prefs music-prefs-editing">
             <PrefRow
-              label="她爱听"
+              label="你爱听"
               hint="他挑歌时会优先照顾这些"
               tags={draft.user}
               onAdd={(t) => addTag('user', t)}
@@ -227,7 +227,7 @@ export function MusicApp({ characterName, onBack }: Props) {
           <div className="music-prefs">
             {prefs.user.length > 0 && (
               <div className="music-prefs-row">
-                <span className="music-prefs-label">她爱听</span>
+                <span className="music-prefs-label">你爱听</span>
                 <span className="music-prefs-tags">
                   {prefs.user.map((t) => (
                     <span key={t} className="music-tag">{t}</span>
