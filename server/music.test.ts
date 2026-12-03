@@ -171,3 +171,59 @@ test('recommendationUnread：昨天的推荐不算今天的未读', async () => 
   await m.ensureRecommendation(t0)
   assert.equal(m.recommendationUnread(t0 + 86_400_000), false)
 })
+
+test('setPrefs：两边分开存，去重、去空白、截断到 20 字、最多 8 条', async () => {
+  const m = await fresh('prefs-set')
+  const t0 = 1_700_000_000_000
+  const p = m.setPrefs(
+    {
+      user: ['民谣', ' 民谣 ', '', '后摇', 'x'.repeat(40)],
+      char: ['老爵士', '深夜电台'],
+    },
+    t0,
+  )
+  assert.deepEqual(p.user, ['民谣', '后摇', 'x'.repeat(20)])
+  assert.deepEqual(p.char, ['老爵士', '深夜电台'])
+  assert.equal(p.updatedAt, t0)
+
+  const many = m.setPrefs({ user: Array.from({ length: 12 }, (_, i) => `t${i}`), char: [] }, t0)
+  assert.equal(many.user.length, 8)
+})
+
+test('setPrefs：覆盖式保存，不是追加', async () => {
+  const m = await fresh('prefs-overwrite')
+  const t0 = 1_700_000_000_000
+  m.setPrefs({ user: ['民谣', '后摇'], char: ['老爵士'] }, t0)
+  const p = m.setPrefs({ user: ['电子'], char: [] }, t0 + 1)
+  assert.deepEqual(p.user, ['电子'])
+  assert.deepEqual(p.char, [])
+})
+
+test('getPrefs：没设置过时返回两个空数组，prefsEmpty 为 true', async () => {
+  const m = await fresh('prefs-empty')
+  const p = m.getPrefs()
+  assert.deepEqual(p.user, [])
+  assert.deepEqual(p.char, [])
+  assert.equal(m.prefsEmpty(p), true)
+  assert.equal(m.musicStatus(1_700_000_000_000).prefs.user.length, 0)
+})
+
+test('setPrefs：落盘，重新加载后还在', async () => {
+  const m = await fresh('prefs-persist')
+  m.setPrefs({ user: ['民谣'], char: ['老爵士'] }, 1_700_000_000_000)
+  const again = await import(`./music.ts?case=${'prefs-persist'}b`)
+  assert.deepEqual(again.getPrefs().user, ['民谣'])
+  assert.deepEqual(again.getPrefs().char, ['老爵士'])
+})
+
+test('inferPrefs：v1 未实现，返回 null', async () => {
+  const m = await fresh('prefs-infer')
+  assert.equal(m.inferPrefs(), null)
+})
+
+test('suggestCharPrefs：没有角色 / 没有 key 时给兜底偏好', async () => {
+  const m = await fresh('prefs-suggest')
+  const list = await m.suggestCharPrefs(1_700_000_000_000)
+  assert.ok(list.length > 0)
+  assert.ok(list.every((x: string) => x.length <= 20))
+})

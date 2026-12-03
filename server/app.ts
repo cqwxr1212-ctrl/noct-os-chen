@@ -38,6 +38,8 @@ import {
   stop as stopMusic,
   ensureRecommendation,
   markRecommendationSeen,
+  setPrefs,
+  suggestCharPrefs,
 } from './music.ts'
 import { setLettersProvider, setSharedProvider } from './prompt.ts'
 import type { ChatPayload } from './prompt.ts'
@@ -829,6 +831,17 @@ async function handleRequest(req: IncomingMessage, res: ServerResponse) {
       if (req.method === 'POST' && url === '/api/music/seen') {
         markRecommendationSeen()
         json(res, 200, musicStatus())
+        return
+      }
+      if (req.method === 'POST' && url === '/api/music/prefs') {
+        const payload = parse<{ user?: unknown; char?: unknown }>(await readBody(req))
+        setPrefs({ user: payload?.user, char: payload?.char })
+        json(res, 200, musicStatus())
+        return
+      }
+      if (req.method === 'POST' && url === '/api/music/prefs/suggest') {
+        // 按人设生成一份初始偏好；不落盘，等用户确认后再 POST /api/music/prefs
+        json(res, 200, { char: await suggestCharPrefs() })
         return
       }
       if (req.method === 'POST' && url === '/api/music/play') {

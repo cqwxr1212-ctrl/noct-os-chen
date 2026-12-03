@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useState } from 'react'
-import { getMusic, markMusicSeen, pickMusic, stopMusic } from '../lib/api'
-import type { MusicStatus } from '../lib/api'
+import { getMusic, markMusicSeen, pickMusic, saveMusicPrefs, stopMusic, suggestMusicPrefs } from '../lib/api'
+import type { MusicPrefs, MusicStatus } from '../lib/api'
 import { onEvent } from '../lib/events'
 import { AppBackButton } from '../components/AppBackButton'
 
@@ -38,6 +38,9 @@ export function MusicApp({ characterName, onBack }: Props) {
   const [status, setStatus] = useState<MusicStatus | null>(null)
   const [loading, setLoading] = useState(true)
   const [error, setError] = useState('')
+  const [editing, setEditing] = useState(false)
+  const [draft, setDraft] = useState<MusicPrefs | null>(null)
+  const [saving, setSaving] = useState(false)
 
   const apply = useCallback((s: MusicStatus) => setStatus(s), [])
 
@@ -75,6 +78,52 @@ export function MusicApp({ characterName, onBack }: Props) {
   const toggle = () => {
     const req = playing ? stopMusic() : pickMusic()
     req.then(apply).catch(() => {})
+  }
+
+  const prefs = status?.prefs ?? { user: [], char: [], updatedAt: 0 }
+
+  const startEdit = () => {
+    setDraft({ ...prefs, user: [...prefs.user], char: [...prefs.char] })
+    setEditing(true)
+    // 第一次编辑且他自己那栏是空的：按人设生成一份，让用户改
+    if (prefs.char.length === 0) {
+      suggestMusicPrefs()
+        .then((r) => {
+          setDraft((d) => (d && d.char.length === 0 ? { ...d, char: r.char } : d))
+        })
+        .catch(() => {})
+    }
+  }
+
+  const cancelEdit = () => {
+    setEditing(false)
+    setDraft(null)
+  }
+
+  const saveEdit = () => {
+    if (!draft) return
+    setSaving(true)
+    saveMusicPrefs({ user: draft.user, char: draft.char })
+      .then((s) => {
+        apply(s)
+        setEditing(false)
+        setDraft(null)
+      })
+      .catch((e: unknown) => setError(e instanceof Error ? e.message : '保存失败'))
+      .finally(() => setSaving(false))
+  }
+
+  const addTag = (which: 'user' | 'char', text: string) => {
+    const t = text.trim().slice(0, 20)
+    if (!t) return
+    setDraft((d) => {
+      if (!d || d[which].includes(t) || d[which].length >= 8) return d
+      return { ...d, [which]: [...d[which], t] }
+    })
+  }
+
+  const removeTag = (which: 'user' | 'char', text: string) => {
+    setDraft((d) => (d ? { ...d, [which]: d[which].filter((x) => x !== text) } : d))
   }
 
   if (loading) {
@@ -140,6 +189,69 @@ export function MusicApp({ characterName, onBack }: Props) {
           </div>
         )}
 
+        <div className="music-section-label">
+          偏好
+          {!editing && (
+            <button className="music-prefs-edit" onClick={startEdit}>
+              {prefs.user.length || prefs.char.length ? '编辑' : '设置'}
+            </button>
+          )}
+        </div>
+
+        {editing && draft ? (
+          <div className="music-prefs music-prefs-editing">
+            <PrefRow
+              label="她爱听"
+              hint="他挑歌时会优先照顾这些"
+              tags={draft.user}
+              onAdd={(t) => addTag('user', t)}
+              onRemove={(t) => removeTag('user', t)}
+            />
+            <PrefRow
+              label="他偏爱"
+              hint="他自己的口味，会带一点进来"
+              tags={draft.char}
+              onAdd={(t) => addTag('char', t)}
+              onRemove={(t) => removeTag('char', t)}
+            />
+            <div className="music-prefs-actions">
+              <button className="music-prefs-btn" onClick={cancelEdit} disabled={saving}>
+                取消
+              </button>
+              <button className="music-prefs-btn music-prefs-btn-primary" onClick={saveEdit} disabled={saving}>
+                {saving ? '保存中…' : '保存'}
+              </button>
+            </div>
+          </div>
+        ) : prefs.user.length || prefs.char.length ? (
+          <div className="music-prefs">
+            {prefs.user.length > 0 && (
+              <div className="music-prefs-row">
+                <span className="music-prefs-label">她爱听</span>
+                <span className="music-prefs-tags">
+                  {prefs.user.map((t) => (
+                    <span key={t} className="music-tag">{t}</span>
+                  ))}
+                </span>
+              </div>
+            )}
+            {prefs.char.length > 0 && (
+              <div className="music-prefs-row">
+                <span className="music-prefs-label">他偏爱</span>
+                <span className="music-prefs-tags">
+                  {prefs.char.map((t) => (
+                    <span key={t} className="music-tag music-tag-char">{t}</span>
+                  ))}
+                </span>
+              </div>
+            )}
+          </div>
+        ) : (
+          <div className="music-prefs music-prefs-empty">
+            还没设置偏好，他只能瞎猜。
+          </div>
+        )}
+
         <div className="music-section-label">一起听过的</div>
         {history.length === 0 ? (
           <div className="mail-empty">
@@ -162,6 +274,60 @@ export function MusicApp({ characterName, onBack }: Props) {
               </div>
             ))}
           </div>
+        )}
+      </div>
+    </div>
+  )
+}
+
+/** 一行可编辑的偏好标签：已有标签可删，输入框回车/失焦添加 */
+function PrefRow({
+  label,
+  hint,
+  tags,
+  onAdd,
+  onRemove,
+}: {
+  label: string
+  hint: string
+  tags: string[]
+  onAdd: (text: string) => void
+  onRemove: (text: string) => void
+}) {
+  const [text, setText] = useState('')
+  const commit = () => {
+    if (!text.trim()) return
+    onAdd(text)
+    setText('')
+  }
+  return (
+    <div className="music-prefs-row music-prefs-row-editing">
+      <div className="music-prefs-head">
+        <span className="music-prefs-label">{label}</span>
+        <span className="music-prefs-hint">{hint}</span>
+      </div>
+      <div className="music-prefs-tags">
+        {tags.map((t) => (
+          <button key={t} className="music-tag music-tag-removable" onClick={() => onRemove(t)}>
+            {t}
+            <span aria-hidden>×</span>
+          </button>
+        ))}
+        {tags.length < 8 && (
+          <input
+            className="music-prefs-input"
+            value={text}
+            maxLength={20}
+            placeholder="加一个…"
+            onChange={(e) => setText(e.target.value)}
+            onKeyDown={(e) => {
+              if (e.key === 'Enter') {
+                e.preventDefault()
+                commit()
+              }
+            }}
+            onBlur={commit}
+          />
         )}
       </div>
     </div>

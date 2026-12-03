@@ -594,10 +594,18 @@ export interface MusicRecommendation {
   seenAt?: number
 }
 
+/** 音乐偏好：她爱听的 / 他自己偏爱的，分开存 */
+export interface MusicPrefs {
+  user: string[]
+  char: string[]
+  updatedAt: number
+}
+
 export interface MusicStatus {
   current: MusicCurrent | null
   history: MusicListened[]
   recommendation: MusicRecommendation | null
+  prefs: MusicPrefs
 }
 
 export function getMusic() {
@@ -620,6 +628,16 @@ export function stopMusic() {
 /** 他挑今天的一首（有歌在放就不换） */
 export function pickMusic() {
   return post<MusicStatus>('/api/music/pick', {})
+}
+
+/** 覆盖式保存偏好 */
+export function saveMusicPrefs(prefs: { user: string[]; char: string[] }) {
+  return post<MusicStatus>('/api/music/prefs', prefs)
+}
+
+/** 按人设生成一份初始偏好（不落盘，等用户确认） */
+export function suggestMusicPrefs() {
+  return post<{ char: string[] }>('/api/music/prefs/suggest', {})
 }
 
 /** 共读：书、批注、双方进度（都存在服务端） */

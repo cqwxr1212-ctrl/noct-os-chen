@@ -70,10 +70,28 @@ export interface Recommendation {
   seenAt?: number
 }
 
+/**
+ * 音乐偏好。
+ *
+ * 两种偏好性质不同，必须分开存：
+ *   user  她爱听什么 —— 推荐要照顾她
+ *   char  他自己偏爱什么 —— 推荐要透出他的口味
+ * 冲突时以 user 为主，但允许他挑一首「他觉得她会喜欢、而她没听过」的。
+ *
+ * v1 只做手动编辑。以后要自动推断（从 history 统计高频歌手/风格）时，
+ * 在 inferPrefs() 里补实现即可，UI 和 prompt 都不用改。
+ */
+export interface MusicPrefs {
+  user: string[]
+  char: string[]
+  updatedAt: number
+}
+
 interface MusicState {
   current: Listening | null
   history: ListenedTrack[]
   recommendation?: Recommendation
+  prefs?: MusicPrefs
 }
 
 const FILE = resolve(process.cwd(), 'data', 'music.json')
@@ -92,6 +110,7 @@ function load(): MusicState {
         ...(raw.recommendation && typeof raw.recommendation.title === 'string'
           ? { recommendation: raw.recommendation }
           : {}),
+        ...(raw.prefs ? { prefs: normalizePrefs(raw.prefs) } : {}),
       }
     }
   } catch {
@@ -186,6 +205,7 @@ export function musicStatus(now = Date.now()) {
       : null,
     history: [...s.history].sort((a, b) => b.lastAt - a.lastAt),
     recommendation: s.recommendation ?? null,
+    prefs: getPrefs(),
   }
 }
 
@@ -225,6 +245,120 @@ export function characterName(): string {
   return getCharacter()?.name ?? ''
 }
 
+// ------------------------------------------------------------------ 偏好
+
+export const MAX_PREFS = 8
+export const MAX_PREF_TEXT = 20
+
+/** 清洗一条偏好：去空白、去重、截断 */
+function cleanPrefList(list: unknown): string[] {
+  if (!Array.isArray(list)) return []
+  const out: string[] = []
+  for (const item of list) {
+    const text = String(item ?? '').trim().slice(0, MAX_PREF_TEXT)
+    if (!text) continue
+    if (out.includes(text)) continue
+    out.push(text)
+    if (out.length >= MAX_PREFS) break
+  }
+  return out
+}
+
+function normalizePrefs(raw: unknown): MusicPrefs {
+  const p = (raw ?? {}) as Partial<MusicPrefs>
+  return {
+    user: cleanPrefList(p.user),
+    char: cleanPrefList(p.char),
+    updatedAt: typeof p.updatedAt === 'number' ? p.updatedAt : Date.now(),
+  }
+}
+
+/** 当前偏好；没设置过就是两个空数组 */
+export function getPrefs(): MusicPrefs {
+  return getState().prefs ?? { user: [], char: [], updatedAt: 0 }
+}
+
+/** 覆盖式保存偏好（UI 是标签列表，整份提交最简单） */
+export function setPrefs(input: { user?: unknown; char?: unknown }, now = Date.now()): MusicPrefs {
+  const s = getState()
+  const next = normalizePrefs({ user: input?.user, char: input?.char, updatedAt: now })
+  s.prefs = next
+  persist()
+  broadcast('music', { prefs: true })
+  return next
+}
+
+/**
+ * 自动推断偏好的接口（v1 未实现）。
+ *
+ * 以后从 history 里统计高频歌手 / 风格填进来即可，返回 null 表示「还推不出来」。
+ * 保留这个签名是为了让 UI 和 prompt 不用跟着改。
+ */
+export function inferPrefs(): { user: string[]; char: string[] } | null {
+  return null
+}
+
+/** 偏好是否为空（UI 空态用） */
+export function prefsEmpty(p: MusicPrefs = getPrefs()): boolean {
+  return p.user.length === 0 && p.char.length === 0
+}
+
+/** 把偏好渲染成提示词片段；两边都空就返回空串 */
+function renderPrefs(p: MusicPrefs): string {
+  const lines: string[] = []
+  if (p.user.length) lines.push(`- 她平时爱听：${p.user.join('、')}`)
+  if (p.char.length) lines.push(`- 你自己偏爱：${p.char.join('、')}`)
+  return lines.join('\n')
+}
+
+/** 兜底：按人设生成一份初始偏好（只在用户第一次打开偏好编辑时调用） */
+const FALLBACK_CHAR_PREFS = ['老爵士', '深夜电台', '慢一点的歌']
+
+/**
+ * 按人设生成一份「他自己偏爱什么」的初始偏好。
+ *
+ * 只在用户第一次点开偏好编辑、且 char 为空时调用一次；生成失败就用兜底。
+ * 生成结果不落盘 —— 交给用户确认/编辑后再 setPrefs，避免自动写入用户没同意的东西。
+ */
+export async function suggestCharPrefs(now = Date.now()): Promise<string[]> {
+  const character = getCharacter()
+  if (!character || !currentConfig().apiKey) return FALLBACK_CHAR_PREFS
+  const card = renderCard(allCardEntries(), now)
+  const system = [
+    character.persona ? `你是${character.name}。${character.persona}` : `你是${character.name || '他'}。`,
+    character.style ? `说话风格：${character.style}` : '',
+    card,
+    '',
+    '列出你自己平时爱听的音乐类型或歌手，4 到 6 个。',
+    '要求：',
+    '- 每个不超过 8 个字，用顿号分隔，一行输出；',
+    '- 要符合你的性格和年纪，不要挑烂大街的流行歌；',
+    '- 不要解释，不要编号，不要出现「AI」这类词。',
+  ]
+    .filter(Boolean)
+    .join('\n')
+  try {
+    const res = await complete({
+      temperature: 0.9,
+      messages: [
+        { role: 'system', content: system },
+        { role: 'user', content: '（你在想自己平时都听些什么）' },
+      ],
+      priority: 'later',
+      label: '音乐偏好',
+    })
+    const items = res.content
+      .split(/[、,，\n]/)
+      .map((x) => x.replace(/^[\s\-*\d.、)）]+/, '').trim())
+      .filter(Boolean)
+    const cleaned = cleanPrefList(items)
+    return cleaned.length ? cleaned : FALLBACK_CHAR_PREFS
+  } catch (e) {
+    console.log('[music] 偏好生成失败，用兜底：', e instanceof Error ? e.message : e)
+    return FALLBACK_CHAR_PREFS
+  }
+}
+
 // ------------------------------------------------------------------ 今日推荐
 
 /** 兜底推荐：没有模型 / 生成失败时用，按日期确定性挑，同一天同一首 */
@@ -258,6 +392,8 @@ function buildRecommendMessages(now: number): { role: 'system' | 'user'; content
   const card = renderCard(allCardEntries(), now)
   const facts = renderFacts(selectFactsSync(recentListenedText(8) || '音乐 歌'))
   const listened = recentListenedText(8)
+  const prefs = getPrefs()
+  const prefText = renderPrefs(prefs)
 
   const system = [
     character?.persona ? `你是${name}。${character.persona}` : `你是${name || '他'}。`,
@@ -267,11 +403,14 @@ function buildRecommendMessages(now: number): { role: 'system' | 'user'; content
     `现在是${partOfDay(new Date(now))}。${nowDoing(new Date(now))}`,
     `当前好感度：${aff.score}/100，心情：${aff.mood}。`,
     listened ? `你们一起听过的歌：\n${listened}` : '',
+    prefText ? `音乐偏好：\n${prefText}` : '',
     '',
     '你要挑一首歌推给她。要求：',
     '- 挑一首真实存在的歌，歌名和歌手都要准确，不要编造；',
     '- 挑歌要有理由：因为她最近的状态、因为你们之间的相处方式、因为现在这个时段；',
     '- 不要挑你们已经一起听过的歌；',
+    '- 偏好是倾向不是硬性条件：优先照顾她爱听的，也可以带一点你自己的口味；',
+    '- 如果两者冲突，以她为主，但可以挑一首你觉得她会喜欢、而她还没听过的；',
     '- 不要解释你在做什么，不要出现「AI」「模型」这类词。',
     '',
     '输出三行，不要多余内容：',
