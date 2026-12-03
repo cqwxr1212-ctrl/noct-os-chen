@@ -52,6 +52,8 @@ export interface ChatPayload {
   historyLimit?: number
   /** 共读上下文（服务端自动注入） */
   reading?: string
+  /** 音乐上下文（服务端自动注入）：他今天挑的歌 + 她听没听 + 她的偏好 */
+  music?: string
   /**
    * 这批消息是她睡着时发来的、现在刚醒（服务端按 turn.wokeAt 注入）。
    * 有值就是醒来时刻，提示词据此让她带点刚醒的样子，而不是装作一直在线。
@@ -645,6 +647,17 @@ const chatProviders: ContextProvider[] = [
       const r = chatPayload(req).reading
       if (!r) return { candidates: [] }
       return { candidates: [{ id: 'chat:reading', kind: 'reading', text: r, relevance: relevance(chatQuery(chatPayload(req)), r) }] }
+    },
+  },
+  {
+    id: 'chat:music',
+    kind: 'music',
+    required: false,
+    slot: 165,
+    collect: (req) => {
+      const m = chatPayload(req).music
+      if (!m) return { candidates: [] }
+      return { candidates: [{ id: 'chat:music', kind: 'music', text: m, relevance: relevance(chatQuery(chatPayload(req)), m) }] }
     },
   },
   {

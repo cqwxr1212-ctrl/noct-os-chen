@@ -24,7 +24,7 @@ import { currentAffection, nowDoing } from './agent.ts'
 import { allCardEntries, renderCard } from './plates.ts'
 import { selectFactsSync } from './retriever.ts'
 import { renderFacts } from './facts.ts'
-import { partOfDay, todayKey } from './time.ts'
+import { describeSince, partOfDay, todayKey } from './time.ts'
 
 export interface Track {
   title: string
@@ -304,11 +304,50 @@ export function prefsEmpty(p: MusicPrefs = getPrefs()): boolean {
 }
 
 /** 把偏好渲染成提示词片段；两边都空就返回空串 */
-function renderPrefs(p: MusicPrefs): string {
+export function renderPrefs(p: MusicPrefs): string {
   const lines: string[] = []
   if (p.user.length) lines.push(`- 她平时爱听：${p.user.join('、')}`)
   if (p.char.length) lines.push(`- 你自己偏爱：${p.char.join('、')}`)
   return lines.join('\n')
+}
+
+/**
+ * 聊天时注入的音乐上下文；没有任何可说的就返回 null。
+ *
+ * 只给「他需要知道的」三件事，不给播放器状态：
+ *   1. 他今天挑的那首（含他当时说的话）—— 否则他明天聊天时完全不记得自己挑过
+ *   2. 她听没听 —— 听了才有「你听了啊」这种话可说
+ *   3. 她的偏好 —— 她改过偏好，他得知道
+ *
+ * 刻意不写「正在播放」：拟真层没有音频，报播放进度只会让模型编出
+ * 「你听到副歌了吧」这种她根本没法接的话。
+ */
+export function buildChatContext(now = Date.now()): string | null {
+  const s = getState()
+  const rec = s.recommendation
+  const prefs = getPrefs()
+  const lines: string[] = []
+
+  if (rec) {
+    const when = rec.day === todayKey(new Date(now)) ? '今天' : describeSince(rec.createdAt, now)
+    lines.push(`- ${when}你给她挑了《${rec.title}》${rec.artist ? ` — ${rec.artist}` : ''}，留言是「${rec.note}」`)
+    const heard = s.history.find((h) => sameTrack(h, rec))
+    if (heard) {
+      lines.push(`- 她${describeSince(heard.firstAt, now)}点开听了${heard.count > 1 ? `，一共听了 ${heard.count} 次` : ''}`)
+    } else {
+      lines.push('- 她还没点开听')
+    }
+  }
+
+  const prefText = renderPrefs(prefs)
+  if (prefText) lines.push(prefText)
+
+  if (!lines.length) return null
+  return [
+    '关于音乐（你和她之间的事，不是播放器状态）：',
+    ...lines,
+    '想提就顺口提一句，不想提就当这轮没想到；不要每句都往歌上带，也不要报播放进度。',
+  ].join('\n')
 }
 
 /** 兜底：按人设生成一份初始偏好（只在用户第一次打开偏好编辑时调用） */

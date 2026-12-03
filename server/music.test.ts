@@ -227,3 +227,42 @@ test('suggestCharPrefs：没有角色 / 没有 key 时给兜底偏好', async ()
   assert.ok(list.length > 0)
   assert.ok(list.every((x: string) => x.length <= 20))
 })
+
+test('buildChatContext：什么都没有时返回 null', async () => {
+  const m = await fresh('ctx-empty')
+  assert.equal(m.buildChatContext(1_700_000_000_000), null)
+})
+
+test('buildChatContext：有推荐时带上歌名、留言和「还没听」', async () => {
+  const m = await fresh('ctx-rec')
+  const t0 = 1_700_000_000_000
+  await m.ensureRecommendation(t0)
+  const rec = m.musicStatus(t0).recommendation
+  const text = m.buildChatContext(t0)
+  assert.ok(text.includes(rec.title))
+  assert.ok(text.includes(rec.note))
+  assert.ok(text.includes('还没点开听'))
+  assert.ok(text.includes('不要每句都往歌上带'))
+})
+
+test('buildChatContext：她听过之后改成「听了」，并带次数', async () => {
+  const m = await fresh('ctx-heard')
+  const t0 = 1_700_000_000_000
+  await m.ensureRecommendation(t0)
+  const rec = m.musicStatus(t0).recommendation
+  m.play({ title: rec.title, artist: rec.artist }, 'user', t0 + 60_000)
+  m.play({ title: rec.title, artist: rec.artist }, 'user', t0 + 3_600_000)
+  const text = m.buildChatContext(t0 + 3_700_000)
+  assert.ok(text.includes('点开听了'))
+  assert.ok(text.includes('2 次'))
+  assert.ok(!text.includes('还没点开听'))
+})
+
+test('buildChatContext：只有偏好时也返回上下文', async () => {
+  const m = await fresh('ctx-prefs')
+  m.setPrefs({ user: ['民谣', '后摇'], char: ['老爵士'] })
+  const text = m.buildChatContext(1_700_000_000_000)
+  assert.ok(text.includes('她平时爱听：民谣、后摇'))
+  assert.ok(text.includes('你自己偏爱：老爵士'))
+  assert.ok(!text.includes('挑了'))
+})

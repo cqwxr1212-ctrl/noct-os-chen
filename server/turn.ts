@@ -15,6 +15,7 @@ import { complete } from './llm.ts'
 import { cleanReply, toChatMessages } from './prompt.ts'
 import type { ChatPayload } from './prompt.ts'
 import { buildChatContext } from './reading.ts'
+import { buildChatContext as buildMusicChatContext } from './music.ts'
 import {
   ACTIONS_MARKER,
   CHAT_ACTION_RATE,
@@ -61,6 +62,8 @@ async function generate(turnId: string, payload: ChatPayload, wokeAt?: number): 
   // 共读上下文在生成这一刻才取：登记到生成之间可能隔了几秒甚至几分钟，
   // 早取的话读到的是「他刚开口时」的书页，而不是现在这本
   if (payload.reading === undefined) payload.reading = buildChatContext() ?? undefined
+  // 音乐同理：他挑的歌、她听没听、她的偏好，都取「现在」的
+  if (payload.music === undefined) payload.music = buildMusicChatContext() ?? undefined
   // 睡着时收到的消息，现在才轮到回：告诉她这是刚醒看到的，
   // 别用「一直在」的口吻把半夜那几条当成秒回
   if (wokeAt !== undefined && Date.now() >= wokeAt) payload.wokeAt = wokeAt
