@@ -562,6 +562,66 @@ export function getMemo() {
   return get<{ memo: MemoItem | null }>('/api/memo')
 }
 
+/** 一起听歌（拟真层）：进度由服务端按真实时间现算，前端只负责本地推进 */
+export interface MusicTrack {
+  title: string
+  artist: string
+  durationMs: number
+  note?: string
+}
+
+export interface MusicCurrent extends MusicTrack {
+  startedAt: number
+  positionMs: number
+  playing: boolean
+  by: 'char' | 'user'
+}
+
+export interface MusicListened extends MusicTrack {
+  firstAt: number
+  lastAt: number
+  count: number
+}
+
+/** 他今天推的一首：note 是他说的话，about 是歌本身的注解 */
+export interface MusicRecommendation {
+  title: string
+  artist: string
+  note: string
+  about?: string
+  day: string
+  createdAt: number
+  seenAt?: number
+}
+
+export interface MusicStatus {
+  current: MusicCurrent | null
+  history: MusicListened[]
+  recommendation: MusicRecommendation | null
+}
+
+export function getMusic() {
+  return get<MusicStatus>('/api/music')
+}
+
+/** 看过今天的推荐了（清首页角标） */
+export function markMusicSeen() {
+  return post<MusicStatus>('/api/music/seen', {})
+}
+
+export function playMusic(track: { title: string; artist?: string; durationMs?: number; note?: string; by?: 'char' | 'user' }) {
+  return post<MusicStatus>('/api/music/play', track)
+}
+
+export function stopMusic() {
+  return post<MusicStatus>('/api/music/stop', {})
+}
+
+/** 他挑今天的一首（有歌在放就不换） */
+export function pickMusic() {
+  return post<MusicStatus>('/api/music/pick', {})
+}
+
 /** 共读：书、批注、双方进度（都存在服务端） */
 export interface BookChapter {
   title: string

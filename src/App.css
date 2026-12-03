@@ -1994,6 +1994,10 @@
   min-width: 30px;
 }
 
+.player-btn:disabled {
+  opacity: 0.35;
+}
+
 @media (max-width: 360px) {
   .home-top-widgets .window-days .window-icon {
     display: none;
@@ -7184,4 +7188,177 @@
   stroke: currentColor;
   stroke-width: 1.6;
   stroke-linecap: round;
+}
+
+/* ---- 音乐 ---- */
+
+.music-scroll {
+  flex: 1;
+  min-height: 0;
+  overflow-y: auto;
+  padding: 2px 0 14px;
+}
+
+.music-section-label {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 10px 2px 8px;
+  font-size: 12px;
+  letter-spacing: 1px;
+  color: var(--text-dim);
+}
+
+.music-section-day {
+  font-size: 11px;
+  letter-spacing: 0;
+  opacity: 0.7;
+}
+
+.music-rec {
+  padding: 14px;
+  background: var(--panel-alt);
+  border: 1px solid var(--border-soft, var(--border));
+  border-radius: 14px;
+}
+
+.music-rec-head {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+}
+
+.music-rec-disc {
+  display: grid;
+  place-items: center;
+  flex: none;
+  width: 52px;
+  height: 52px;
+  color: var(--accent);
+  background: var(--panel-sunken);
+  border: 1px solid var(--border-soft, var(--border));
+  border-radius: 12px;
+}
+
+.music-rec-meta {
+  min-width: 0;
+}
+
+.music-rec-title {
+  font-size: 16px;
+  font-weight: 600;
+  color: var(--text);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.music-rec-artist {
+  margin-top: 3px;
+  font-size: 12.5px;
+  color: var(--text-dim);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.music-rec-note {
+  margin-top: 12px;
+  padding-left: 10px;
+  border-left: 2px solid var(--accent);
+  font-size: 14px;
+  line-height: 1.7;
+  color: var(--text);
+}
+
+.music-rec-about {
+  margin-top: 8px;
+  font-size: 12px;
+  line-height: 1.6;
+  color: var(--text-dim);
+}
+
+.music-rec-foot {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  margin-top: 14px;
+}
+
+.music-play-btn {
+  padding: 7px 16px;
+  font-size: 13px;
+  color: var(--text);
+  background: var(--panel-sunken);
+  border: 1px solid var(--border-soft, var(--border));
+  border-radius: 999px;
+}
+
+.music-play-btn:active {
+  background: var(--panel-alt);
+}
+
+.music-rec-playing {
+  font-size: 11.5px;
+  color: var(--text-dim);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.music-list {
+  gap: 7px;
+}
+
+.music-count {
+  flex: none;
+  font-size: 11px;
+  color: var(--text-dim);
+}
+
+.player-album,
+.player-info {
+  padding: 0;
+  text-align: left;
+  background: none;
+  border: 0;
+  font: inherit;
+  color: inherit;
+}
+
+.player-album:disabled,
+.player-info:disabled {
+  cursor: default;
+}
+
+/* mail-empty 的 flex:1 是给「整屏空态」用的；音乐 App 里它只是列表中的一段 */
+.music-scroll .mail-empty {
+  flex: none;
+  gap: 6px;
+  padding: 22px 20px;
+  border: 1px solid var(--border-soft, var(--border));
+  border-radius: 14px;
+  background: var(--panel-sunken);
+}
+
+.music-scroll .mail-empty-icon {
+  font-size: 26px;
+  margin-bottom: 2px;
+}
+
+.music-scroll .mail-empty strong {
+  font-size: 13px;
+  font-weight: 500;
+  color: var(--home-text);
+  opacity: 0.85;
+}
+
+.music-scroll .mail-empty span:last-child {
+  max-width: 100%;
+  font-size: 12px;
+  line-height: 1.6;
+  color: var(--home-text-dim);
+  opacity: 0.7;
+  text-wrap: balance;
 }

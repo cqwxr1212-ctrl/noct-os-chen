@@ -23,6 +23,7 @@ export type Topic =
   | 'battleship'
   | 'quiz'
   | 'roleplay'
+  | 'music'
 
 export interface EventPayload {
   /** 轮次类事件带上 turnId，前端好认领自己等的那一轮 */
@@ -46,6 +47,7 @@ const TOPICS: Topic[] = [
   'battleship',
   'quiz',
   'roleplay',
+  'music',
 ]
 
 const handlers = new Map<Topic, Set<Handler>>()
