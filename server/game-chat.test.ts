@@ -5,9 +5,9 @@ import type { CharacterPayload } from './prompt.ts'
 
 const character: CharacterPayload = { name: 'S', persona: '人设', style: '每次回复 1-3 句' }
 
-test('对局吐槽的 system prompt 明确人称：自己是「我」，玩家是「你」', () => {
+test('对局吐槽的 system prompt 明确人称：自己是「我」，玩家是「你」', async () => {
   for (const game of ['gomoku', 'ludo', 'battleship'] as const) {
-    const prompt = buildSystemPrompt(character, game)
+    const prompt = await buildSystemPrompt(character, game)
     assert.ok(prompt.includes('人称约定'), `${game} 的提示词缺少人称约定`)
     assert.ok(prompt.includes('「我」就是你自己'), `${game} 的提示词没说明「我」是自己`)
     assert.ok(prompt.includes('「你」就是坐在对面'), `${game} 的提示词没说明「你」是玩家`)

@@ -3,7 +3,7 @@ import { basename, resolve } from 'node:path'
 import { complete } from './llm.ts'
 import { currentConfig } from './settings.ts'
 import { getCharacter, generateMail } from './mail.ts'
-import { GENDER_NOTE } from './prompt.ts'
+import { assembleContext } from './context.ts'
 import { broadcast } from './notify.ts'
 import { writePrivate } from './persist.ts'
 
@@ -544,7 +544,21 @@ export function deleteNote(id: string, bookId?: string | null): BookView {
 function characterLine() {
   const c = getCharacter()
   if (!c) throw new Error('还没有注册角色')
-  return { name: c.name, persona: c.persona, style: c.style }
+  return c
+}
+
+/**
+ * 共读场景的 system 头：人设 / 文风 / 性别约定 / 事实 / 底稿 / 好感度。
+ * 以前这里只拼了 persona + style + GENDER_NOTE，等于他在书页上写批注的时候
+ * 完全不知道你们之间的底稿，也不知道她最近在忙什么 —— 批注就只能是泛泛的感想。
+ * 检索查询用书里的原文，而不是「她昨天聊了什么」。
+ */
+async function readingHead(me: ReturnType<typeof characterLine>, query: string): Promise<string> {
+  const { blocks } = await assembleContext('character', {
+    scene: 'character',
+    payload: { ...me, query },
+  })
+  return blocks.join('\n\n')
 }
 
 /** 最近批注摘要（控制在 ~300 字内），作为他的「阅读记忆」 */
@@ -586,6 +600,7 @@ function tidy(text: string): string {
 async function generateNote(s: ReadingState): Promise<void> {
   const book = s.book!
   const me = characterLine()
+  const head = await readingHead(me, windowText(s, s.charPos))
   const raw = await complete({
     temperature: 1.0,
     priority: 'later',
@@ -594,7 +609,7 @@ async function generateNote(s: ReadingState): Promise<void> {
       {
         role: 'system',
         content:
-          `${me.persona}\n\n${me.style}\n\n${GENDER_NOTE}\n\n` +
+          `${head}\n\n` +
           `你和恋人正在共读《${book.title}》。你们各自读，并随手在书页上写批注，她能看到。\n` +
           `现在你读到了下面这段（>>> 标记的是你正停下的位置）。请写一条批注，就像随手写在书页空白处：\n` +
           `- 10-40 字，口语化，可以感叹、吐槽、联想、或轻声问她一句；\n` +
@@ -644,6 +659,7 @@ async function generateReply(s: ReadingState): Promise<void> {
   }
   if (!pending) return
   const me = characterLine()
+  const head = await readingHead(me, `${pending.text}\n${windowText(s, pending.pos)}`)
   const raw = await complete({
     temperature: 1.0,
     priority: 'later',
@@ -652,7 +668,7 @@ async function generateReply(s: ReadingState): Promise<void> {
       {
         role: 'system',
         content:
-          `${me.persona}\n\n${me.style}\n\n${GENDER_NOTE}\n\n` +
+          `${head}\n\n` +
           `你和恋人正在共读《${book.title}》。她在书页上写了批注（或回复了你的批注），你刚好读到附近。\n` +
           `请写一条回复，直接回应她说的内容：\n` +
           `- 5-30 字，口语化，像恋人之间的小声接话；\n` +
