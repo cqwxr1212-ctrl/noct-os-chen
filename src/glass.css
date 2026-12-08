@@ -1355,9 +1355,14 @@
   filter: blur(22px) saturate(1.15);
 }
 
-/* 应用内文字统一走浅色，压在壁纸上也读得清 */
+/* 应用内文字统一走浅色，压在壁纸上也读得清。
+   外壳本身不再铺 --glass 蒙版、也不再做 32px 模糊：壁纸必须原样透上来，
+   否则卡片采样到的是「已经糊掉、蒙白的壁纸」，永远比不上直接贴在壁纸上的小组件。 */
 :root[data-theme='noct-glass'] .app-shell {
   color: var(--player-text);
+  background: transparent;
+  -webkit-backdrop-filter: none;
+  backdrop-filter: none;
 }
 
 /* ---------- 聊天 ---------- */
@@ -4856,4 +4861,611 @@
     0 1.5px 3px rgba(18, 12, 32, 0.34),
     inset 0 1px 0 rgba(255, 255, 255, 0.9),
     inset 0 0 0 1px rgba(88, 74, 118, 0.34);
+}
+
+/* ==========================================================================
+   统一清透层 · 让所有 App 和首页小组件用同一套玻璃配方
+   --------------------------------------------------------------------------
+   首页小组件（.home-scroll .window）的质感是：
+     极淡底色 + 左上/右下两团径向高光 + 132° 斜向反光 + 1px 白边
+     + 内高光阴影 + 1.5px 轻模糊
+   之前各 App 各自写了一套更重的烟灰色（rgba(48,41,64,0.1) / rgba(66,57,82,0.18)），
+   所以看起来和首页不像。这里把配方抽成变量，统一覆盖一遍。
+   放在文件末尾，靠层叠顺序压过前面所有分 App 的规则。
+   ========================================================================== */
+
+:root[data-theme='noct-glass'] {
+  --g-widget-bg: rgba(54, 46, 70, 0.07);
+  --g-widget-image:
+    radial-gradient(88px 62px at 0% 0%, rgba(255, 255, 255, 0.13) 0%, rgba(255, 255, 255, 0) 76%),
+    radial-gradient(76px 54px at 100% 100%, rgba(255, 255, 255, 0.07) 0%, rgba(255, 255, 255, 0) 78%),
+    linear-gradient(
+      132deg,
+      rgba(255, 255, 255, 0.08) 0%,
+      rgba(255, 255, 255, 0.02) 26%,
+      rgba(255, 255, 255, 0) 46%,
+      rgba(255, 255, 255, 0.012) 68%,
+      rgba(255, 255, 255, 0.04) 100%
+    );
+  --g-widget-border: rgba(255, 255, 255, 0.09);
+  --g-widget-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.17),
+    inset 1px 0 0 rgba(255, 255, 255, 0.05),
+    inset 0 -1px 0 rgba(255, 255, 255, 0.04),
+    inset -1px 0 0 rgba(255, 255, 255, 0.02),
+    inset 0 -18px 26px -22px rgba(30, 22, 48, 0.34),
+    0 12px 26px rgba(18, 12, 32, 0.2);
+  --g-widget-filter: blur(1.5px) saturate(1.3) brightness(1.03);
+  --g-widget-radius: 12px;
+}
+
+/* ---------- 1. 所有 App 的卡片 / 面板 / 列表容器 ---------- */
+:root[data-theme='noct-glass'] .app-body :is(
+  .note-card,
+  .note-detail,
+  .note-editor,
+  .mail-card,
+  .mail-detail,
+  .mail-compose,
+  .mail-reply,
+  .settings-group,
+  .settings-section-card,
+  .memory-list,
+  .theme-item,
+  .cal-card,
+  .cal-hero,
+  .photo-cell,
+  .journal-card,
+  .journal-detail,
+  .music-rec,
+  .music-prefs,
+  .music-nowplaying,
+  .music-source,
+  .books-card,
+  .books-notegroup,
+  .quiz-option,
+  .quiz-comment,
+  .roleplay-card,
+  .roleplay-scene,
+  .roleplay-history,
+  .bs-rules-panel,
+  .game-chat,
+  .ludo-rollbar,
+  .gomoku-board,
+  .ludo-board,
+  .bs-board-inner
+) {
+  background-color: var(--g-widget-bg);
+  background-image: var(--g-widget-image);
+  border: 1px solid var(--g-widget-border);
+  border-radius: var(--g-widget-radius);
+  box-shadow: var(--g-widget-shadow);
+  -webkit-backdrop-filter: var(--g-widget-filter);
+  backdrop-filter: var(--g-widget-filter);
+}
+
+/* 列表容器本身不铺玻璃，玻璃只给里面的卡片，否则会多出一圈空框 */
+:root[data-theme='noct-glass'] .app-body :is(
+  .note-list,
+  .mail-list-app,
+  .settings-section-list,
+  .cal-list,
+  .photo-grid,
+  .music-list
+) {
+  background: transparent;
+  background-image: none;
+  border: none;
+  box-shadow: none;
+  -webkit-backdrop-filter: none;
+  backdrop-filter: none;
+}
+
+/* 卡片内部再套一层卡片时，不要叠加两层玻璃（会发灰） */
+:root[data-theme='noct-glass'] .app-body :is(
+  .note-card,
+  .mail-card,
+  .settings-section-card,
+  .theme-item,
+  .cal-row,
+  .photo-cell,
+  .journal-card,
+  .music-card,
+  .roleplay-card
+) :is(.note-card, .mail-card, .settings-section-card, .theme-item, .cal-row, .photo-cell, .journal-card, .music-card, .roleplay-card) {
+  background-color: rgba(255, 255, 255, 0.03);
+  background-image: none;
+  box-shadow: none;
+  border-color: rgba(255, 255, 255, 0.06);
+}
+
+/* ---------- 2. 工具栏：透明，只留标题和按钮 ---------- */
+:root[data-theme='noct-glass'] .app-body .app-toolbar {
+  background: transparent;
+  border: none;
+  box-shadow: none;
+  -webkit-backdrop-filter: none;
+  backdrop-filter: none;
+}
+
+:root[data-theme='noct-glass'] .app-body .app-toolbar-btn,
+:root[data-theme='noct-glass'] .app-body .peer-back,
+:root[data-theme='noct-glass'] .app-body .peer-action {
+  background-color: rgba(255, 255, 255, 0.045);
+  background-image: linear-gradient(
+    138deg,
+    rgba(255, 255, 255, 0.1) 0%,
+    rgba(255, 255, 255, 0.02) 42%,
+    rgba(255, 255, 255, 0) 100%
+  );
+  border: 1px solid rgba(255, 255, 255, 0.1);
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.16),
+    0 4px 10px rgba(18, 12, 32, 0.16);
+  -webkit-backdrop-filter: blur(0.8px) saturate(1.35) brightness(1.04);
+  backdrop-filter: blur(0.8px) saturate(1.35) brightness(1.04);
+}
+
+/* ---------- 3. 聊天：气泡和输入条 ---------- */
+/* 消息区和输入条都不再套外框：气泡、输入框自己就是玻璃，直接浮在壁纸上，
+   和首页小组件一样没有「框里再放框」的层次。 */
+:root[data-theme='noct-glass'] .app-body .message-list {
+  padding: 8px 0 10px;
+  background: none;
+  border: 0;
+  border-radius: 0;
+  box-shadow: none;
+  -webkit-backdrop-filter: none;
+  backdrop-filter: none;
+}
+
+:root[data-theme='noct-glass'] .app-body .bubble-theirs {
+  background-color: rgba(62, 53, 80, 0.1);
+  background-image: var(--g-widget-image);
+  border: 1px solid rgba(255, 255, 255, 0.08);
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.14),
+    0 6px 14px rgba(18, 12, 32, 0.14);
+  -webkit-backdrop-filter: var(--g-widget-filter);
+  backdrop-filter: var(--g-widget-filter);
+}
+
+:root[data-theme='noct-glass'] .app-body .bubble-mine {
+  background-color: rgba(126, 108, 158, 0.14);
+  background-image: var(--g-widget-image);
+  border: 1px solid rgba(255, 255, 255, 0.1);
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.16),
+    0 6px 14px rgba(18, 12, 32, 0.14);
+  -webkit-backdrop-filter: var(--g-widget-filter);
+  backdrop-filter: var(--g-widget-filter);
+}
+
+:root[data-theme='noct-glass'] .app-body .composer {
+  margin: 6px 0 8px;
+  padding: 0;
+  background: none;
+  border: 0;
+  border-radius: 0;
+  box-shadow: none;
+  -webkit-backdrop-filter: none;
+  backdrop-filter: none;
+}
+
+/* ---------- 4. 输入框 / 按钮 ---------- */
+:root[data-theme='noct-glass'] .app-body :is(
+  .field input,
+  .field select,
+  .field textarea,
+  .note-title-input,
+  .note-body-input,
+  .composer-input-row input,
+  .mail-reply-input,
+  .music-prefs-input
+) {
+  background-color: rgba(255, 255, 255, 0.05);
+  background-image: linear-gradient(
+    180deg,
+    rgba(255, 255, 255, 0.06) 0%,
+    rgba(255, 255, 255, 0) 100%
+  );
+  border: 1px solid rgba(255, 255, 255, 0.1);
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.1);
+}
+
+:root[data-theme='noct-glass'] .app-body :is(
+  .ghost-btn,
+  .primary-btn,
+  .danger-btn,
+  .mail-folder,
+  .cal-nav,
+  .music-prefs-btn,
+  .music-source-btn,
+  .music-tag
+) {
+  background-color: rgba(255, 255, 255, 0.05);
+  background-image: linear-gradient(
+    150deg,
+    rgba(255, 255, 255, 0.1) 0%,
+    rgba(255, 255, 255, 0.02) 46%,
+    rgba(255, 255, 255, 0) 100%
+  );
+  border: 1px solid rgba(255, 255, 255, 0.1);
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.15),
+    0 4px 10px rgba(18, 12, 32, 0.14);
+}
+
+:root[data-theme='noct-glass'] .app-body .primary-btn,
+:root[data-theme='noct-glass'] .app-body .music-prefs-btn-primary,
+:root[data-theme='noct-glass'] .app-body .music-source-btn-on {
+  background-color: rgba(177, 151, 232, 0.34);
+  background-image: linear-gradient(
+    150deg,
+    rgba(255, 255, 255, 0.16) 0%,
+    rgba(255, 255, 255, 0.03) 50%,
+    rgba(255, 255, 255, 0) 100%
+  );
+  border-color: rgba(255, 255, 255, 0.16);
+}
+
+/* ---------- 5. 音乐 App：之前完全没有玻璃样式 ---------- */
+:root[data-theme='noct-glass'] .app-body.music-app {
+  background: transparent;
+}
+
+:root[data-theme='noct-glass'] .music-scroll {
+  background: transparent;
+}
+
+:root[data-theme='noct-glass'] .music-section-label,
+:root[data-theme='noct-glass'] .music-section-day,
+:root[data-theme='noct-glass'] .music-count {
+  color: var(--home-text-dim);
+  text-shadow: 0 1px 2px rgba(18, 12, 32, 0.35);
+}
+
+:root[data-theme='noct-glass'] .music-rec {
+  padding: 14px;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+:root[data-theme='noct-glass'] .music-rec-head {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+}
+
+:root[data-theme='noct-glass'] .music-rec-disc {
+  width: 46px;
+  height: 46px;
+  flex: 0 0 auto;
+  border-radius: 50%;
+  background-color: rgba(255, 255, 255, 0.06);
+  background-image:
+    radial-gradient(circle at 32% 28%, rgba(255, 255, 255, 0.22) 0%, rgba(255, 255, 255, 0) 62%),
+    linear-gradient(150deg, rgba(177, 151, 232, 0.28) 0%, rgba(126, 108, 158, 0.12) 100%);
+  border: 1px solid rgba(255, 255, 255, 0.12);
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.2),
+    0 6px 14px rgba(18, 12, 32, 0.18);
+}
+
+:root[data-theme='noct-glass'] .music-rec-meta {
+  min-width: 0;
+  flex: 1 1 auto;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+:root[data-theme='noct-glass'] .music-rec-title {
+  color: var(--home-text);
+  font-size: 15px;
+  font-weight: 600;
+  text-shadow: 0 1px 2px rgba(18, 12, 32, 0.35);
+}
+
+:root[data-theme='noct-glass'] .music-rec-artist,
+:root[data-theme='noct-glass'] .music-rec-note,
+:root[data-theme='noct-glass'] .music-rec-about {
+  color: var(--home-text-dim);
+  font-size: 12px;
+  text-shadow: 0 1px 2px rgba(18, 12, 32, 0.3);
+}
+
+:root[data-theme='noct-glass'] .music-rec-foot {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+}
+
+:root[data-theme='noct-glass'] .music-play-btn {
+  flex: 0 0 auto;
+  padding: 7px 16px;
+  border-radius: 999px;
+  white-space: nowrap;
+  font-size: 13px;
+  color: var(--home-text);
+  background-color: rgba(177, 151, 232, 0.34);
+  background-image: linear-gradient(
+    150deg,
+    rgba(255, 255, 255, 0.18) 0%,
+    rgba(255, 255, 255, 0.03) 52%,
+    rgba(255, 255, 255, 0) 100%
+  );
+  border: 1px solid rgba(255, 255, 255, 0.16);
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.22),
+    0 6px 14px rgba(18, 12, 32, 0.2);
+}
+
+:root[data-theme='noct-glass'] .music-rec-playing {
+  color: var(--home-text);
+  font-size: 12px;
+  opacity: 0.85;
+}
+
+:root[data-theme='noct-glass'] .music-list {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+:root[data-theme='noct-glass'] .music-card {
+  background-color: rgba(255, 255, 255, 0.035);
+  background-image: linear-gradient(
+    138deg,
+    rgba(255, 255, 255, 0.07) 0%,
+    rgba(255, 255, 255, 0.015) 44%,
+    rgba(255, 255, 255, 0) 100%
+  );
+  border: 1px solid rgba(255, 255, 255, 0.08);
+  border-radius: 10px;
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.12);
+}
+
+:root[data-theme='noct-glass'] .music-prefs {
+  padding: 14px;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+:root[data-theme='noct-glass'] .music-prefs-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+}
+
+:root[data-theme='noct-glass'] .music-prefs-label {
+  color: var(--home-text);
+  font-size: 13px;
+  font-weight: 600;
+  text-shadow: 0 1px 2px rgba(18, 12, 32, 0.35);
+}
+
+:root[data-theme='noct-glass'] .music-prefs-hint,
+:root[data-theme='noct-glass'] .music-prefs-empty {
+  color: var(--home-text-dim);
+  font-size: 12px;
+  text-shadow: 0 1px 2px rgba(18, 12, 32, 0.3);
+}
+
+:root[data-theme='noct-glass'] .music-prefs-tags {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
+:root[data-theme='noct-glass'] .music-tag {
+  padding: 4px 10px;
+  border-radius: 999px;
+  font-size: 12px;
+  color: var(--home-text);
+  text-shadow: 0 1px 2px rgba(18, 12, 32, 0.3);
+}
+
+:root[data-theme='noct-glass'] .music-tag-char {
+  color: var(--home-text-dim);
+  font-size: 11px;
+  margin-left: 4px;
+}
+
+:root[data-theme='noct-glass'] .music-prefs-actions {
+  display: flex;
+  gap: 8px;
+  justify-content: flex-end;
+}
+
+:root[data-theme='noct-glass'] .music-prefs-btn {
+  padding: 7px 14px;
+  border-radius: 9px;
+  font-size: 12px;
+  color: var(--home-text);
+}
+
+:root[data-theme='noct-glass'] .music-nowplaying {
+  padding: 12px 14px;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+:root[data-theme='noct-glass'] .music-nowplaying-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+}
+
+:root[data-theme='noct-glass'] .music-nowplaying-text {
+  color: var(--home-text);
+  font-size: 13px;
+  text-shadow: 0 1px 2px rgba(18, 12, 32, 0.35);
+}
+
+:root[data-theme='noct-glass'] .music-switch {
+  width: 42px;
+  height: 24px;
+  flex: 0 0 auto;
+  border-radius: 999px;
+  position: relative;
+  background-color: rgba(255, 255, 255, 0.08);
+  border: 1px solid rgba(255, 255, 255, 0.12);
+  box-shadow: inset 0 1px 2px rgba(18, 12, 32, 0.24);
+  transition: background-color 0.2s ease;
+}
+
+:root[data-theme='noct-glass'] .music-switch-on {
+  background-color: rgba(177, 151, 232, 0.42);
+}
+
+:root[data-theme='noct-glass'] .music-switch-knob {
+  position: absolute;
+  top: 2px;
+  left: 2px;
+  width: 18px;
+  height: 18px;
+  border-radius: 50%;
+  background: rgba(255, 255, 255, 0.92);
+  box-shadow: 0 1px 3px rgba(18, 12, 32, 0.34);
+  transition: transform 0.2s ease;
+}
+
+:root[data-theme='noct-glass'] .music-switch-on .music-switch-knob {
+  transform: translateX(18px);
+}
+
+:root[data-theme='noct-glass'] .music-source {
+  padding: 12px 14px;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+:root[data-theme='noct-glass'] .music-source-options {
+  display: flex;
+  gap: 8px;
+}
+
+:root[data-theme='noct-glass'] .music-source-btn {
+  flex: 1 1 0;
+  padding: 8px 10px;
+  border-radius: 9px;
+  font-size: 12px;
+  color: var(--home-text);
+}
+
+:root[data-theme='noct-glass'] .music-scroll .mail-empty {
+  color: var(--home-text-dim);
+  text-shadow: 0 1px 2px rgba(18, 12, 32, 0.3);
+}
+
+:root[data-theme='noct-glass'] .music-scroll .mail-empty strong {
+  color: var(--home-text);
+}
+
+/* ---------- 6. 通用空状态（之前只有 .photos-app 里有样式） ---------- */
+:root[data-theme='noct-glass'] .app-body .app-empty {
+  color: var(--home-text-dim);
+  text-shadow: 0 1px 2px rgba(18, 12, 32, 0.3);
+}
+
+:root[data-theme='noct-glass'] .app-body .app-empty strong {
+  color: var(--home-text);
+}
+
+/* ---------- 7. 降低透明度 / 不支持 backdrop-filter 时的兜底 ---------- */
+@media (prefers-reduced-transparency: reduce) {
+  :root[data-theme='noct-glass'] .app-body :is(
+    .note-card,
+    .note-detail,
+    .note-editor,
+    .mail-card,
+    .mail-detail,
+    .mail-compose,
+    .mail-reply,
+    .settings-group,
+    .settings-section-card,
+    .memory-list,
+    .theme-item,
+    .cal-card,
+    .cal-hero,
+    .photo-cell,
+    .journal-card,
+    .journal-detail,
+    .music-rec,
+    .music-prefs,
+    .music-nowplaying,
+    .music-source,
+    .books-card,
+    .books-notegroup,
+    .quiz-option,
+    .quiz-comment,
+    .roleplay-card,
+    .roleplay-scene,
+    .roleplay-history,
+    .bs-rules-panel,
+    .game-chat,
+    .ludo-rollbar,
+    .gomoku-board,
+    .ludo-board,
+    .bs-board-inner,
+    .bubble-theirs,
+    .bubble-mine,
+    .composer
+  ) {
+    background-color: rgba(48, 41, 64, 0.62);
+    background-image: none;
+    -webkit-backdrop-filter: none;
+    backdrop-filter: none;
+  }
+}
+
+@supports not ((backdrop-filter: blur(1px)) or (-webkit-backdrop-filter: blur(1px))) {
+  :root[data-theme='noct-glass'] .app-body :is(
+    .note-card,
+    .note-detail,
+    .note-editor,
+    .mail-card,
+    .mail-detail,
+    .mail-compose,
+    .mail-reply,
+    .settings-group,
+    .settings-section-card,
+    .memory-list,
+    .theme-item,
+    .cal-card,
+    .cal-hero,
+    .photo-cell,
+    .journal-card,
+    .journal-detail,
+    .music-rec,
+    .music-prefs,
+    .music-nowplaying,
+    .music-source,
+    .books-card,
+    .books-notegroup,
+    .quiz-option,
+    .quiz-comment,
+    .roleplay-card,
+    .roleplay-scene,
+    .roleplay-history,
+    .bs-rules-panel,
+    .game-chat,
+    .ludo-rollbar,
+    .gomoku-board,
+    .ludo-board,
+    .bs-board-inner,
+    .bubble-theirs,
+    .bubble-mine,
+    .composer
+  ) {
+    background-color: rgba(48, 41, 64, 0.5);
+  }
 }
