@@ -608,6 +608,8 @@ export interface MusicStatus {
   prefs: MusicPrefs
   /** 是否允许读桌面播放器 */
   nowPlaying: boolean
+  /** 读哪个播放器 */
+  nowPlayingSource: NowPlayingSource
 }
 
 export function getMusic() {
@@ -652,8 +654,14 @@ export interface NowPlaying {
   source: string
 }
 
+/** 读哪个播放器。auto = 谁在放用谁 */
+export type NowPlayingSource = 'auto' | 'spotify' | 'applemusic' | 'system'
+
 export interface NowPlayingResult {
   enabled: boolean
+  source: NowPlayingSource
+  /** 当前平台能选的来源 */
+  sources: NowPlayingSource[]
   nowPlaying: NowPlaying | null
 }
 
@@ -665,6 +673,11 @@ export function getNowPlaying() {
 /** 开关：关掉后首页只显示拟真层曲目 */
 export function setNowPlayingEnabled(enabled: boolean) {
   return post<{ enabled: boolean }>('/api/music/nowplaying', { enabled })
+}
+
+/** 选读哪个播放器；传当前平台不支持的来源会被服务端退回 auto */
+export function setNowPlayingSource(source: NowPlayingSource) {
+  return post<{ source: NowPlayingSource; sources: NowPlayingSource[] }>('/api/music/nowplaying', { source })
 }
 
 /** 共读：书、批注、双方进度（都存在服务端） */

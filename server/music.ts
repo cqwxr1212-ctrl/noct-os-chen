@@ -25,6 +25,8 @@ import { allCardEntries, renderCard } from './plates.ts'
 import { selectFactsSync } from './retriever.ts'
 import { renderFacts } from './facts.ts'
 import { describeSince, partOfDay, todayKey } from './time.ts'
+import { normalizeSource } from './nowplaying.ts'
+import type { NowPlayingSource } from './nowplaying.ts'
 
 export interface Track {
   title: string
@@ -94,6 +96,8 @@ interface MusicState {
   prefs?: MusicPrefs
   /** 是否允许读桌面播放器；缺省关闭，用户自己开 */
   nowPlaying?: boolean
+  /** 读哪个播放器；缺省 auto（谁在放用谁） */
+  nowPlayingSource?: NowPlayingSource
 }
 
 const FILE = resolve(process.cwd(), 'data', 'music.json')
@@ -114,6 +118,7 @@ function load(): MusicState {
           : {}),
         ...(raw.prefs ? { prefs: normalizePrefs(raw.prefs) } : {}),
         ...(typeof raw.nowPlaying === 'boolean' ? { nowPlaying: raw.nowPlaying } : {}),
+        ...(raw.nowPlayingSource ? { nowPlayingSource: normalizeSource(raw.nowPlayingSource) } : {}),
       }
     }
   } catch {
@@ -210,6 +215,7 @@ export function musicStatus(now = Date.now()) {
     recommendation: s.recommendation ?? null,
     prefs: getPrefs(),
     nowPlaying: nowPlayingEnabled(),
+    nowPlayingSource: nowPlayingSource(),
   }
 }
 
@@ -229,6 +235,19 @@ export function setNowPlayingEnabled(on: boolean): boolean {
   persist()
   broadcast('music', { nowPlaying: s.nowPlaying })
   return s.nowPlaying
+}
+
+/** 读哪个播放器；auto = 谁在放用谁 */
+export function nowPlayingSource(): NowPlayingSource {
+  return normalizeSource(getState().nowPlayingSource)
+}
+
+export function setNowPlayingSource(input: unknown): NowPlayingSource {
+  const s = getState()
+  s.nowPlayingSource = normalizeSource(input)
+  persist()
+  broadcast('music', { nowPlayingSource: s.nowPlayingSource })
+  return s.nowPlayingSource
 }
 
 /** 最近一起听过的歌，给提示词 / 日记用 */

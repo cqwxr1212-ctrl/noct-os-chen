@@ -281,3 +281,16 @@ test('nowPlaying：默认关闭，开关能落盘并读回', async () => {
   const again = await import(`./music.ts?case=${reload}`)
   assert.equal(again.nowPlayingEnabled(), true)
 })
+
+test('nowPlayingSource：默认 auto，能落盘，平台不支持的退回 auto', async () => {
+  const m = await fresh('nowplaying-source')
+  const t0 = 1_700_000_000_000
+  assert.equal(m.musicStatus(t0).nowPlayingSource, 'auto')
+
+  const saved = m.setNowPlayingSource('spotify')
+  assert.equal(saved, process.platform === 'darwin' ? 'spotify' : 'auto')
+  assert.equal(m.musicStatus(t0).nowPlayingSource, saved)
+
+  // 垃圾输入退回 auto
+  assert.equal(m.setNowPlayingSource('netease'), 'auto')
+})

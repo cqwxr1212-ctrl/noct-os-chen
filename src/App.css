@@ -7583,3 +7583,39 @@
   background: var(--home-text);
   opacity: 1;
 }
+
+.music-source {
+  display: flex;
+  flex-direction: column;
+  gap: 7px;
+  padding-top: 10px;
+  border-top: 1px solid var(--border-soft, var(--border));
+}
+
+.music-source-options {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
+.music-source-btn {
+  padding: 4px 10px;
+  border: 1px solid var(--border-soft, var(--border));
+  border-radius: 8px;
+  background: transparent;
+  color: var(--home-text-dim);
+  font-size: 11px;
+  cursor: pointer;
+  transition: color 0.15s, border-color 0.15s, background 0.15s;
+}
+
+.music-source-btn:hover {
+  color: var(--home-text);
+  border-color: var(--border);
+}
+
+.music-source-btn-on {
+  border-color: var(--border);
+  background: var(--panel-alt);
+  color: var(--home-text);
+}

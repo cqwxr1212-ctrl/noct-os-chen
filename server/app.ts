@@ -42,8 +42,10 @@ import {
   suggestCharPrefs,
   nowPlayingEnabled,
   setNowPlayingEnabled,
+  nowPlayingSource,
+  setNowPlayingSource,
 } from './music.ts'
-import { readNowPlaying } from './nowplaying.ts'
+import { readNowPlaying, availableSources } from './nowplaying.ts'
 import { setLettersProvider, setSharedProvider } from './prompt.ts'
 import type { ChatPayload } from './prompt.ts'
 import { sharedContextPick } from './shared-memory.ts'
@@ -876,14 +878,24 @@ async function handleRequest(req: IncomingMessage, res: ServerResponse) {
       if (req.method === 'GET' && url === '/api/music/nowplaying') {
         // 开关关着就完全不 fork 进程，直接告诉前端「没有」
         if (!nowPlayingEnabled()) {
-          json(res, 200, { enabled: false, nowPlaying: null })
+          json(res, 200, { enabled: false, source: nowPlayingSource(), sources: availableSources(), nowPlaying: null })
           return
         }
-        json(res, 200, { enabled: true, nowPlaying: await readNowPlaying() })
+        const source = nowPlayingSource()
+        json(res, 200, {
+          enabled: true,
+          source,
+          sources: availableSources(),
+          nowPlaying: await readNowPlaying(source),
+        })
         return
       }
       if (req.method === 'POST' && url === '/api/music/nowplaying') {
-        const payload = parse<{ enabled?: boolean }>(await readBody(req))
+        const payload = parse<{ enabled?: boolean; source?: unknown }>(await readBody(req))
+        if (payload?.source !== undefined) {
+          json(res, 200, { source: setNowPlayingSource(payload.source), sources: availableSources() })
+          return
+        }
         if (typeof payload?.enabled !== 'boolean') throw new LlmError('缺少 enabled', 400)
         json(res, 200, { enabled: setNowPlayingEnabled(payload.enabled) })
         return

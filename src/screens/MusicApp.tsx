@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useState } from 'react'
-import { getMusic, markMusicSeen, pickMusic, saveMusicPrefs, setNowPlayingEnabled, stopMusic, suggestMusicPrefs } from '../lib/api'
-import type { MusicPrefs, MusicStatus } from '../lib/api'
+import { getMusic, getNowPlaying, markMusicSeen, pickMusic, saveMusicPrefs, setNowPlayingEnabled, setNowPlayingSource, stopMusic, suggestMusicPrefs } from '../lib/api'
+import type { MusicPrefs, MusicStatus, NowPlayingSource } from '../lib/api'
 import { onEvent } from '../lib/events'
 import { AppBackButton } from '../components/AppBackButton'
 
@@ -18,8 +18,14 @@ function fmtDay(day: string): string {
   return `${m}月${d}日`
 }
 
-function fmtAgo(ts: number): string {
-  const diff = Date.now() - ts
+const SOURCE_LABELS: Record<NowPlayingSource, string> = {
+  auto: '自动',
+  spotify: 'Spotify',
+  applemusic: 'Apple Music',
+  system: '系统媒体控制',
+}
+
+function fmtAgo(ts: number): string {  const diff = Date.now() - ts
   if (diff < 3_600_000) return '刚刚'
   if (diff < 86_400_000) return `${Math.floor(diff / 3_600_000)} 小时前`
   const days = Math.floor(diff / 86_400_000)
@@ -82,6 +88,18 @@ export function MusicApp({ characterName, onBack }: Props) {
 
   const prefs = status?.prefs ?? { user: [], char: [], updatedAt: 0 }
   const nowPlayingOn = status?.nowPlaying ?? false
+  const source = status?.nowPlayingSource ?? 'auto'
+  const [sources, setSources] = useState<NowPlayingSource[]>(['auto'])
+
+  useEffect(() => {
+    let alive = true
+    getNowPlaying()
+      .then((r) => alive && setSources(r.sources))
+      .catch(() => {})
+    return () => {
+      alive = false
+    }
+  }, [])
 
   const toggleNowPlaying = () => {
     const next = !nowPlayingOn
@@ -90,6 +108,18 @@ export function MusicApp({ characterName, onBack }: Props) {
       .then((r) => setStatus((s) => (s ? { ...s, nowPlaying: r.enabled } : s)))
       .catch((e: unknown) => {
         setStatus((s) => (s ? { ...s, nowPlaying: !next } : s))
+        setError(e instanceof Error ? e.message : '设置失败')
+      })
+  }
+
+  const chooseSource = (next: NowPlayingSource) => {
+    if (next === source) return
+    const prev = source
+    setStatus((s) => (s ? { ...s, nowPlayingSource: next } : s))
+    setNowPlayingSource(next)
+      .then((r) => setStatus((s) => (s ? { ...s, nowPlayingSource: r.source } : s)))
+      .catch((e: unknown) => {
+        setStatus((s) => (s ? { ...s, nowPlayingSource: prev } : s))
         setError(e instanceof Error ? e.message : '设置失败')
       })
   }
@@ -283,6 +313,22 @@ export function MusicApp({ characterName, onBack }: Props) {
               <span className="music-switch-knob" />
             </button>
           </div>
+          {nowPlayingOn && sources.length > 1 && (
+            <div className="music-source">
+              <span className="music-prefs-hint">读哪个</span>
+              <div className="music-source-options">
+                {sources.map((s) => (
+                  <button
+                    key={s}
+                    className={`music-source-btn${s === source ? ' music-source-btn-on' : ''}`}
+                    onClick={() => chooseSource(s)}
+                  >
+                    {SOURCE_LABELS[s]}
+                  </button>
+                ))}
+              </div>
+            </div>
+          )}
         </div>
 
         <div className="music-section-label">一起听过的</div>
