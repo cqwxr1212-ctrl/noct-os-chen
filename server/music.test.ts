@@ -266,3 +266,18 @@ test('buildChatContext：只有偏好时也返回上下文', async () => {
   assert.ok(text.includes('你自己偏爱：老爵士'))
   assert.ok(!text.includes('挑了'))
 })
+
+test('nowPlaying：默认关闭，开关能落盘并读回', async () => {
+  const m = await fresh('nowplaying-switch')
+  const t0 = 1_700_000_000_000
+  assert.equal(m.musicStatus(t0).nowPlaying, false)
+  assert.equal(m.nowPlayingEnabled(), false)
+
+  assert.equal(m.setNowPlayingEnabled(true), true)
+  assert.equal(m.musicStatus(t0).nowPlaying, true)
+
+  // 重新加载模块（同一 cwd）应该从 data/music.json 读回开关
+  const reload = 'nowplaying-switch-reload'
+  const again = await import(`./music.ts?case=${reload}`)
+  assert.equal(again.nowPlayingEnabled(), true)
+})

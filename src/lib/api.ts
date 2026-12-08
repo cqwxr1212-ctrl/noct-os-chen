@@ -606,6 +606,8 @@ export interface MusicStatus {
   history: MusicListened[]
   recommendation: MusicRecommendation | null
   prefs: MusicPrefs
+  /** 是否允许读桌面播放器 */
+  nowPlaying: boolean
 }
 
 export function getMusic() {
@@ -638,6 +640,31 @@ export function saveMusicPrefs(prefs: { user: string[]; char: string[] }) {
 /** 按人设生成一份初始偏好（不落盘，等用户确认） */
 export function suggestMusicPrefs() {
   return post<{ char: string[] }>('/api/music/prefs/suggest', {})
+}
+
+/** 桌面播放器正在放什么；读不到就是 null */
+export interface NowPlaying {
+  title: string
+  artist: string
+  durationMs?: number
+  positionMs?: number
+  playing: boolean
+  source: string
+}
+
+export interface NowPlayingResult {
+  enabled: boolean
+  nowPlaying: NowPlaying | null
+}
+
+/** 只在打开首页时调一次；服务端有缓存，不会每次都 fork 进程 */
+export function getNowPlaying() {
+  return get<NowPlayingResult>('/api/music/nowplaying')
+}
+
+/** 开关：关掉后首页只显示拟真层曲目 */
+export function setNowPlayingEnabled(enabled: boolean) {
+  return post<{ enabled: boolean }>('/api/music/nowplaying', { enabled })
 }
 
 /** 共读：书、批注、双方进度（都存在服务端） */

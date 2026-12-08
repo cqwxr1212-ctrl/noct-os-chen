@@ -92,6 +92,8 @@ interface MusicState {
   history: ListenedTrack[]
   recommendation?: Recommendation
   prefs?: MusicPrefs
+  /** 是否允许读桌面播放器；缺省关闭，用户自己开 */
+  nowPlaying?: boolean
 }
 
 const FILE = resolve(process.cwd(), 'data', 'music.json')
@@ -111,6 +113,7 @@ function load(): MusicState {
           ? { recommendation: raw.recommendation }
           : {}),
         ...(raw.prefs ? { prefs: normalizePrefs(raw.prefs) } : {}),
+        ...(typeof raw.nowPlaying === 'boolean' ? { nowPlaying: raw.nowPlaying } : {}),
       }
     }
   } catch {
@@ -206,7 +209,26 @@ export function musicStatus(now = Date.now()) {
     history: [...s.history].sort((a, b) => b.lastAt - a.lastAt),
     recommendation: s.recommendation ?? null,
     prefs: getPrefs(),
+    nowPlaying: nowPlayingEnabled(),
   }
+}
+
+/**
+ * 是否允许读桌面播放器。
+ *
+ * 默认关闭：读别人的播放器是件需要用户点头的事，不能默认开。
+ * 关掉时首页只显示拟真层的曲目，不 fork 任何进程。
+ */
+export function nowPlayingEnabled(): boolean {
+  return getState().nowPlaying === true
+}
+
+export function setNowPlayingEnabled(on: boolean): boolean {
+  const s = getState()
+  s.nowPlaying = !!on
+  persist()
+  broadcast('music', { nowPlaying: s.nowPlaying })
+  return s.nowPlaying
 }
 
 /** 最近一起听过的歌，给提示词 / 日记用 */

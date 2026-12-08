@@ -2,8 +2,8 @@ import { useEffect, useState } from 'react'
 import { Window } from './Window'
 import { useClock, formatTime, formatDate, daysBetween } from '../lib/useClock'
 import type { OsState } from '../lib/types'
-import type { MailItem, MemoItem, MusicStatus } from '../lib/api'
-import { getMusic, pickMusic, stopMusic } from '../lib/api'
+import type { MailItem, MemoItem, MusicStatus, NowPlaying } from '../lib/api'
+import { getMusic, getNowPlaying, pickMusic, stopMusic } from '../lib/api'
 import { onEvent } from '../lib/events'
 import { HeartOutlineIcon, MailIcon, WaveformIcon, AlbumDiscIcon } from './PixelArt'
 
@@ -176,9 +176,13 @@ function formatMs(ms: number) {
 /**
  * 正在播放：服务端给的是「开始时间 + 时长」，进度在这里按本地时钟推进，
  * 不轮询、不跑服务端定时器。SSE 的 music 事件只用来换歌/停歌。
+ *
+ * 桌面播放器（Spotify / Apple Music / 系统媒体控制）只在挂载时问一次，
+ * 读到了就显示真实曲目，读不到或用户关了开关就回落到拟真层。
  */
 export function NowPlayingWidget({ characterName, onOpen }: { characterName: string; onOpen?: () => void }) {
   const [status, setStatus] = useState<MusicStatus | null>(null)
+  const [desktop, setDesktop] = useState<NowPlaying | null>(null)
   const [now, setNow] = useState(() => Date.now())
 
   useEffect(() => {
@@ -189,6 +193,10 @@ export function NowPlayingWidget({ characterName, onOpen }: { characterName: str
         .catch(() => {})
     }
     load()
+    // 桌面播放器：只查这一次，不订阅、不轮询
+    getNowPlaying()
+      .then((r) => alive && setDesktop(r.nowPlaying))
+      .catch(() => {})
     const off = onEvent('music', load)
     return () => {
       alive = false
@@ -196,18 +204,32 @@ export function NowPlayingWidget({ characterName, onOpen }: { characterName: str
     }
   }, [])
 
-  const current = status?.current ?? null
-  const playing = current ? current.playing : false
+  const simulated = status?.current ?? null
+  const playing = simulated ? simulated.playing : false
 
   // 只在有歌在放时走秒；放完就停，不空转
   useEffect(() => {
     if (!playing) return
     const id = setInterval(() => setNow(Date.now()), 1000)
     return () => clearInterval(id)
-  }, [playing, current?.startedAt])
+  }, [playing, simulated?.startedAt])
 
-  const positionMs = current ? Math.max(0, Math.min(current.durationMs, now - current.startedAt)) : 0
-  const pct = current && current.durationMs > 0 ? (positionMs / current.durationMs) * 100 : 0
+  const positionMs = simulated ? Math.max(0, Math.min(simulated.durationMs, now - simulated.startedAt)) : 0
+
+  // 桌面播放器优先：它给的是真实进度，不需要本地推进
+  const title = desktop?.title ?? simulated?.title ?? '把晚风暴给你'
+  const artist =
+    desktop?.artist ||
+    (desktop ? desktop.source : '') ||
+    (simulated
+      ? simulated.artist || (characterName ? `${characterName}的晚安歌单` : '晚安歌单')
+      : characterName
+        ? `${characterName}的晚安歌单`
+        : '晚安歌单')
+  const shownDuration = desktop?.durationMs ?? simulated?.durationMs ?? 210_000
+  const shownPosition = desktop ? (desktop.positionMs ?? 0) : positionMs
+  const shownPct = shownDuration > 0 ? Math.min(100, (shownPosition / shownDuration) * 100) : 0
+  const isPlaying = desktop ? desktop.playing : playing
 
   const toggle = () => {
     if (playing) {
@@ -233,20 +255,14 @@ export function NowPlayingWidget({ characterName, onOpen }: { characterName: str
           <AlbumDiscIcon />
         </button>
         <button className="player-info" onClick={onOpen} disabled={!onOpen} aria-label="打开音乐">
-          <div className="player-title">{current?.title ?? '把晚风暴给你'}</div>
-          <div className="player-artist">
-            {current
-              ? current.artist || (characterName ? `${characterName}的晚安歌单` : '晚安歌单')
-              : characterName
-                ? `${characterName}的晚安歌单`
-                : '晚安歌单'}
-          </div>
+          <div className="player-title">{title}</div>
+          <div className="player-artist">{artist}</div>
           <div className="player-progress">
             <span className="player-bar">
-              <span className="player-bar-fill" style={{ width: `${pct}%` }} />
+              <span className="player-bar-fill" style={{ width: `${shownPct}%` }} />
             </span>
             <span className="player-time">
-              {formatMs(positionMs)} / {formatMs(current?.durationMs ?? 210_000)}
+              {formatMs(shownPosition)} / {formatMs(shownDuration)}
             </span>
           </div>
         </button>
@@ -258,10 +274,11 @@ export function NowPlayingWidget({ characterName, onOpen }: { characterName: str
           </button>
           <button
             className="player-btn player-btn-main"
-            aria-label={playing ? '暂停' : '播放'}
+            aria-label={isPlaying ? '暂停' : '播放'}
             onClick={toggle}
+            disabled={!!desktop}
           >
-            {playing ? (
+            {isPlaying ? (
               <svg width="18" height="18" viewBox="0 0 20 20" aria-hidden>
                 <path d="M6 4h3v12H6zM12 4h3v12h-3z" fill="currentColor" />
               </svg>

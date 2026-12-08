@@ -7528,3 +7528,58 @@
   background: var(--panel-alt);
   color: var(--home-text);
 }
+
+/* ---- 桌面播放器开关 ---- */
+.music-nowplaying {
+  padding: 12px 15px;
+}
+
+.music-nowplaying-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 14px;
+}
+
+.music-nowplaying-text {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  min-width: 0;
+}
+
+.music-switch {
+  flex: none;
+  position: relative;
+  width: 38px;
+  height: 22px;
+  padding: 0;
+  border: 1px solid var(--border-soft, var(--border));
+  border-radius: 11px;
+  background: var(--panel-alt);
+  cursor: pointer;
+  transition: background 0.18s, border-color 0.18s;
+}
+
+.music-switch-knob {
+  position: absolute;
+  top: 2px;
+  left: 2px;
+  width: 16px;
+  height: 16px;
+  border-radius: 50%;
+  background: var(--home-text-dim);
+  opacity: 0.7;
+  transition: transform 0.18s, background 0.18s, opacity 0.18s;
+}
+
+.music-switch-on {
+  border-color: var(--border);
+  background: var(--panel-sunken);
+}
+
+.music-switch-on .music-switch-knob {
+  transform: translateX(16px);
+  background: var(--home-text);
+  opacity: 1;
+}

@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useState } from 'react'
-import { getMusic, markMusicSeen, pickMusic, saveMusicPrefs, stopMusic, suggestMusicPrefs } from '../lib/api'
+import { getMusic, markMusicSeen, pickMusic, saveMusicPrefs, setNowPlayingEnabled, stopMusic, suggestMusicPrefs } from '../lib/api'
 import type { MusicPrefs, MusicStatus } from '../lib/api'
 import { onEvent } from '../lib/events'
 import { AppBackButton } from '../components/AppBackButton'
@@ -81,6 +81,18 @@ export function MusicApp({ characterName, onBack }: Props) {
   }
 
   const prefs = status?.prefs ?? { user: [], char: [], updatedAt: 0 }
+  const nowPlayingOn = status?.nowPlaying ?? false
+
+  const toggleNowPlaying = () => {
+    const next = !nowPlayingOn
+    setStatus((s) => (s ? { ...s, nowPlaying: next } : s))
+    setNowPlayingEnabled(next)
+      .then((r) => setStatus((s) => (s ? { ...s, nowPlaying: r.enabled } : s)))
+      .catch((e: unknown) => {
+        setStatus((s) => (s ? { ...s, nowPlaying: !next } : s))
+        setError(e instanceof Error ? e.message : '设置失败')
+      })
+  }
 
   const startEdit = () => {
     setDraft({ ...prefs, user: [...prefs.user], char: [...prefs.char] })
@@ -251,6 +263,27 @@ export function MusicApp({ characterName, onBack }: Props) {
             还没设置偏好，他只能瞎猜。
           </div>
         )}
+
+        <div className="music-section-label">桌面播放器</div>
+        <div className="music-prefs music-nowplaying">
+          <div className="music-nowplaying-row">
+            <div className="music-nowplaying-text">
+              <span className="music-prefs-label">读取正在播放</span>
+              <span className="music-prefs-hint">
+                只在打开首页时读一次，不轮询。关掉后首页只显示他自己的歌单。
+              </span>
+            </div>
+            <button
+              className={`music-switch${nowPlayingOn ? ' music-switch-on' : ''}`}
+              role="switch"
+              aria-checked={nowPlayingOn}
+              aria-label="读取桌面播放器"
+              onClick={toggleNowPlaying}
+            >
+              <span className="music-switch-knob" />
+            </button>
+          </div>
+        </div>
 
         <div className="music-section-label">一起听过的</div>
         {history.length === 0 ? (

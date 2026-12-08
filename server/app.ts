@@ -40,7 +40,10 @@ import {
   markRecommendationSeen,
   setPrefs,
   suggestCharPrefs,
+  nowPlayingEnabled,
+  setNowPlayingEnabled,
 } from './music.ts'
+import { readNowPlaying } from './nowplaying.ts'
 import { setLettersProvider, setSharedProvider } from './prompt.ts'
 import type { ChatPayload } from './prompt.ts'
 import { sharedContextPick } from './shared-memory.ts'
@@ -867,6 +870,22 @@ async function handleRequest(req: IncomingMessage, res: ServerResponse) {
       if (req.method === 'POST' && url === '/api/music/pick') {
         pickForToday()
         json(res, 200, musicStatus())
+        return
+      }
+      // ---- 桌面播放器：只在打开首页时查一次，不轮询 ----
+      if (req.method === 'GET' && url === '/api/music/nowplaying') {
+        // 开关关着就完全不 fork 进程，直接告诉前端「没有」
+        if (!nowPlayingEnabled()) {
+          json(res, 200, { enabled: false, nowPlaying: null })
+          return
+        }
+        json(res, 200, { enabled: true, nowPlaying: await readNowPlaying() })
+        return
+      }
+      if (req.method === 'POST' && url === '/api/music/nowplaying') {
+        const payload = parse<{ enabled?: boolean }>(await readBody(req))
+        if (typeof payload?.enabled !== 'boolean') throw new LlmError('缺少 enabled', 400)
+        json(res, 200, { enabled: setNowPlayingEnabled(payload.enabled) })
         return
       }
       if (req.method === 'GET' && url === '/api/pulse/pending') {
