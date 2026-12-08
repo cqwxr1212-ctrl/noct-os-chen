@@ -8,6 +8,7 @@ import { complete, type ChatMessage, LlmCancelledError, LlmError } from './llm.t
 import { getCharacter } from './mail.ts'
 import { archiveRoleplayGame } from './roleplay-history.ts'
 import { cleanReply, type CharacterPayload } from './prompt.ts'
+import { assembleContext } from './context.ts'
 import { broadcast } from './notify.ts'
 
 export const ROLEPLAY_CARDS = {
@@ -316,7 +317,7 @@ async function runOpening(character: CharacterPayload, cards: RoleplayCards): Pr
   try {
     const id = randomUUID()
     const setup = await generateJson<GeneratedOpening>(
-      buildOpeningMessages(character, cards),
+      await buildOpeningMessages(character, cards),
       validateRoleplayOpening,
     )
     const now = Date.now()
@@ -379,7 +380,7 @@ async function runChoose(game: RoleplayGame, choice: number): Promise<void> {
     const nextRound = game.round + 1
     if (nextRound > MAX_TURNS) {
       const ending = await generateJson<GeneratedEnding>(
-        buildEndingMessages(character, game, userChoice),
+        await buildEndingMessages(character, game, userChoice),
         validateRoleplayEnding,
       )
       game.turns.push({
@@ -402,7 +403,7 @@ async function runChoose(game: RoleplayGame, choice: number): Promise<void> {
 
     const nextType = roundTypeFor(nextRound)
     const turn = await generateJson<GeneratedTurn>(
-      buildTurnMessages(character, game, userChoice, charChoice, nextRound, nextType),
+      await buildTurnMessages(character, game, userChoice, charChoice, nextRound, nextType),
       (value): value is GeneratedTurn => validateRoleplayTurn(value, nextType),
     )
     game.turns.push({
@@ -446,7 +447,7 @@ async function runEnd(game: RoleplayGame): Promise<void> {
     const character = getCharacter()
     if (!character) throw new Error('角色尚未注册，暂时无法收尾')
     const ending = await generateJson<GeneratedEnding>(
-      buildEndingMessages(character, game, null),
+      await buildEndingMessages(character, game, null),
       validateRoleplayEnding,
     )
     game.ending = ending.ending
@@ -581,7 +582,24 @@ function describeTurn(turn: RoleplayTurn): string {
   return `第${turn.round}轮：${her}${him}。结果：${turn.beat}`
 }
 
-function buildOpeningMessages(character: NonNullable<ReturnType<typeof getCharacter>>, cards: RoleplayCards) {
+/**
+ * 三个生成器（开场 / 推进 / 收尾）共用的 system 头。
+ * 以前每处都手写 persona + style，绕开了装配器：AU 里他其实不知道你们之间的底稿，
+ * 也不知道她最近在忙什么，好感度还得自己拼进去。现在统一走 character 场景。
+ * 检索查询用本局设定，而不是「她昨天聊了什么」—— AU 是另一个世界。
+ */
+async function roleplayHead(
+  character: NonNullable<ReturnType<typeof getCharacter>>,
+  query: string,
+): Promise<string> {
+  const { blocks } = await assembleContext('character', {
+    scene: 'character',
+    payload: { ...character, query },
+  })
+  return blocks.join('\n\n')
+}
+
+async function buildOpeningMessages(character: NonNullable<ReturnType<typeof getCharacter>>, cards: RoleplayCards) {
   const background = findCard('backgrounds', cards.backgrounds)
   const relationship = findCard('relationships', cards.relationships)
   const genre = findCard('genres', cards.genres)
@@ -589,8 +607,10 @@ function buildOpeningMessages(character: NonNullable<ReturnType<typeof getCharac
     {
       role: 'system' as const,
       content: [
-        character.persona,
-        character.style,
+        await roleplayHead(
+          character,
+          `角色扮演 ${background.label} ${relationship.label} ${genre.label} ${background.detail} ${relationship.detail} ${genre.detail}`,
+        ),
         `你在一款 AU 短篇角色扮演游戏里扮演指定角色。角色保留原本人格底色，但身份、世界和关系服从本局设定。好感度 ${currentAffection().score}/100，心情${currentAffection().mood}。`,
         `背景卡：${background.label}（${background.detail}）。关系卡：${relationship.label}（${relationship.detail}）。类型卡：${genre.label}（${genre.detail}）。`,
         `这是最多 ${MAX_TURNS} 轮的互动短篇，不是解谜，不设标准答案，不允许无限延伸。轮型固定：第1轮她出招你接招；第2轮你出招且明牌、她选反应；第3轮双方暗选对撞；第4轮收尾结局。`,
@@ -614,7 +634,7 @@ function nextRoundFieldNotes(nextType: RoleplayRoundType): string {
   return 'JSON 字段：beat（本轮结果，2-4 句）、nextScene（下一幕场景）、prompt（下一幕聚焦问题）、userOptions（3 个玩家行动）。下一幕是收尾轮，由系统单独生成结局。'
 }
 
-function buildTurnMessages(
+async function buildTurnMessages(
   character: NonNullable<ReturnType<typeof getCharacter>>,
   game: RoleplayGame,
   userChoice: string,
@@ -629,8 +649,10 @@ function buildTurnMessages(
     {
       role: 'system' as const,
       content: [
-        character.persona,
-        character.style,
+        await roleplayHead(
+          character,
+          `角色扮演 ${game.charRole} ${game.userRole} ${game.premise} ${game.current.scene}`,
+        ),
         `继续扮演 AU 身份「${game.charRole}」，玩家身份是「${game.userRole}」。`,
         `本局设定：${game.premise}。总共 ${MAX_TURNS} 轮；当前正在收束到第 ${nextRound} 轮，不要提前结束，也不要引入新设定推翻既有事实。`,
         `轮型固定：第1轮她出招你接招；第2轮你出招明牌、她选反应；第3轮双方暗选对撞；第4轮收尾结局。刚刚结束的是第 ${game.round} 轮（${ROUND_TYPE_NOTES[roundTypeFor(game.round)]}）下一幕是第 ${nextRound} 轮（${ROUND_TYPE_NOTES[nextType]}）`,
@@ -652,7 +674,7 @@ function buildTurnMessages(
   ]
 }
 
-function buildEndingMessages(
+async function buildEndingMessages(
   character: NonNullable<ReturnType<typeof getCharacter>>,
   game: RoleplayGame,
   userChoice: string | null,
@@ -665,8 +687,10 @@ function buildEndingMessages(
     {
       role: 'system' as const,
       content: [
-        character.persona,
-        character.style,
+        await roleplayHead(
+          character,
+          `角色扮演 ${game.charRole} ${game.userRole} ${game.premise} ${game.current.scene}`,
+        ),
         `你在 AU 故事中扮演「${game.charRole}」，玩家是「${game.userRole}」。`,
         POV_RULE,
         '现在必须结束故事，不能留悬念要求继续，也不能提出下一幕。先给戏内高潮与明确结局，再给戏外的你本人一段轻松、具体、善意的吐槽。',

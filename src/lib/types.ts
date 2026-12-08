@@ -120,6 +120,7 @@ export type AppId =
   | 'calendar'
   | 'book'
   | 'journal'
+  | 'music'
   | 'settings'
   | 'games'
   | 'gomoku'

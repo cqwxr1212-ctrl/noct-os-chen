@@ -10,6 +10,7 @@ interface Props {
   memo: MemoItem | null
   bookUnread: number
   journalUnread: number
+  musicUnread: number
   onOpen: (id: AppId) => void
   /** 点「游戏」文件夹：弹出小宫格，而不是直接开某个 App */
   onOpenGames: () => void
@@ -17,7 +18,7 @@ interface Props {
   onOpenMemo: () => void
 }
 
-export function HomeScreen({ character, os, unreadMails, memo, bookUnread, journalUnread, onOpen, onOpenGames, onOpenMemo }: Props) {
+export function HomeScreen({ character, os, unreadMails, memo, bookUnread, journalUnread, musicUnread, onOpen, onOpenGames, onOpenMemo }: Props) {
   const unread = unreadMails.length
 
   return (
@@ -33,7 +34,7 @@ export function HomeScreen({ character, os, unreadMails, memo, bookUnread, journ
             characterName={character.name}
             onOpenMail={() => onOpen('mail')}
           />
-          <NowPlayingWidget characterName={character.name} />
+          <NowPlayingWidget characterName={character.name} onOpen={() => onOpen('music')} />
           <MemoWidget os={os} memo={memo} onOpenNotes={onOpenMemo} />
           <div className="app-grid home-app-grid">
             <AppShortcut id="chat" label="聊天" onOpen={onOpen}>
@@ -56,6 +57,9 @@ export function HomeScreen({ character, os, unreadMails, memo, bookUnread, journ
             </AppShortcut>
             <AppShortcut id="journal" label="他的日记" onOpen={onOpen} badge={journalUnread || undefined}>
               <AppGlyph kind="journal" />
+            </AppShortcut>
+            <AppShortcut id="music" label="音乐" onOpen={onOpen} badge={musicUnread || undefined}>
+              <AppGlyph kind="music" />
             </AppShortcut>
             <button className="app-icon" onClick={onOpenGames} aria-label="游戏">
               <span className="app-icon-tile">
@@ -99,7 +103,7 @@ function AppShortcut({
   )
 }
 
-function AppGlyph({ kind }: { kind: 'chat' | 'mail' | 'notes' | 'photos' | 'calendar' | 'book' | 'journal' | 'settings' }) {
+function AppGlyph({ kind }: { kind: 'chat' | 'mail' | 'notes' | 'photos' | 'calendar' | 'book' | 'journal' | 'music' | 'settings' }) {
   switch (kind) {
     case 'chat':
       return (
@@ -155,6 +159,14 @@ function AppGlyph({ kind }: { kind: 'chat' | 'mail' | 'notes' | 'photos' | 'cale
           <rect x="5" y="3" width="15" height="18" rx="1.5" />
           <path d="M9 3v18" />
           <path d="M12 8h5M12 12h5M12 16h3" />
+        </svg>
+      )
+    case 'music':
+      return (
+        <svg width="25" height="25" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.6" aria-hidden>
+          <path d="M9 18V6l10-2v12" />
+          <circle cx="6.5" cy="18" r="2.5" />
+          <circle cx="16.5" cy="16" r="2.5" />
         </svg>
       )
   }

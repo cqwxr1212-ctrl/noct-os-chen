@@ -36,6 +36,12 @@ export interface CharacterPayload {
   memory?: string
   /** 当前好感度状态 */
   affection?: { score: number; mood: string }
+  /**
+   * 覆盖 character 场景的检索查询（事实 / 世界书）。
+   * 不传就退化成「最近聊天记录」—— 邮件、备忘这类没有具体话题的场景就该这样。
+   * 传了就用它：共读批注该按书里的段落挑事实，而不是按她昨天聊了什么。
+   */
+  query?: string
 }
 
 export interface ChatPayload {
@@ -52,6 +58,8 @@ export interface ChatPayload {
   historyLimit?: number
   /** 共读上下文（服务端自动注入） */
   reading?: string
+  /** 音乐上下文（服务端自动注入）：他今天挑的歌 + 她听没听 + 她的偏好 */
+  music?: string
   /**
    * 这批消息是她睡着时发来的、现在刚醒（服务端按 turn.wokeAt 注入）。
    * 有值就是醒来时刻，提示词据此让她带点刚醒的样子，而不是装作一直在线。
@@ -111,9 +119,14 @@ function recentChatQuery(): string {
     .join('\n')
 }
 
-/** character 场景的世界书/事实查询：只有最近聊天记录（没有本轮输入）。 */
-function characterQuery(): string {
-  return recentChatQuery()
+/**
+ * character 场景的世界书/事实查询：默认只有最近聊天记录（没有本轮输入）。
+ * payload 带了 query 就用它 —— 共读批注、对局吐槽这类场景有自己的话题，
+ * 按「她昨天聊了什么」挑事实会挑到完全无关的东西。
+ */
+function characterQuery(req?: ContextRequest): string {
+  const q = (req?.payload as CharacterPayload | undefined)?.query
+  return q && q.trim() ? q : recentChatQuery()
 }
 
 /**
@@ -125,7 +138,8 @@ function characterQuery(): string {
 function characterWorldbookQuery(req: ContextRequest): string {
   const messages = (req.payload as { messages?: ChatPayload['messages'] } | undefined)?.messages ?? []
   const lastUser = [...messages].reverse().find((m) => m.role === 'user')?.content ?? ''
-  return lastUser ? `${lastUser}\n${recentChatQuery()}` : recentChatQuery()
+  const base = characterQuery(req)
+  return lastUser ? `${lastUser}\n${base}` : base
 }
 
 const characterProviders: ContextProvider[] = [
@@ -170,6 +184,21 @@ const characterProviders: ContextProvider[] = [
     },
   },
   {
+    id: 'char:card',
+    kind: 'card',
+    // 和 chat 场景一样钉在 required 段、facts 之前：先知道「怎么跟她说话」，再知道「她是谁」。
+    // 以前 character 场景没有这块，于是共读批注、对局吐槽、AU 里的他其实不知道
+    // 你们之间的底稿 —— 写出来的话对谁都成立，也就对谁都不成立。
+    required: true,
+    slot: 45,
+    collect: () => {
+      // 开关关掉时整块不出现，提示词和没这层功能时逐字节一致
+      if (!cardEnabled()) return { candidates: [] }
+      const text = renderCard()
+      return { candidates: text ? [{ id: 'char:card', kind: 'card', text }] : [] }
+    },
+  },
+  {
     id: 'char:facts',
     kind: 'fact',
     // 和 char:worldbook 一起钉在 required 段：两块都是「她记得的事」，谁先谁后
@@ -179,11 +208,12 @@ const characterProviders: ContextProvider[] = [
     slot: 50,
     collect: (req) => {
       const card = withCard(characterPayload(req))
-      const pick = factsPick()
+      const q = characterQuery(req)
+      const pick = factsPick(q)
       if (pick.text) {
         return {
           candidates: [
-            { id: 'char:facts', kind: 'fact', text: pick.text, commit: pick.commit, relevance: relevance(characterQuery(), pick.text) },
+            { id: 'char:facts', kind: 'fact', text: pick.text, commit: pick.commit, relevance: relevance(q, pick.text) },
           ],
         }
       }
@@ -645,6 +675,17 @@ const chatProviders: ContextProvider[] = [
       const r = chatPayload(req).reading
       if (!r) return { candidates: [] }
       return { candidates: [{ id: 'chat:reading', kind: 'reading', text: r, relevance: relevance(chatQuery(chatPayload(req)), r) }] }
+    },
+  },
+  {
+    id: 'chat:music',
+    kind: 'music',
+    required: false,
+    slot: 165,
+    collect: (req) => {
+      const m = chatPayload(req).music
+      if (!m) return { candidates: [] }
+      return { candidates: [{ id: 'chat:music', kind: 'music', text: m, relevance: relevance(chatQuery(chatPayload(req)), m) }] }
     },
   },
   {

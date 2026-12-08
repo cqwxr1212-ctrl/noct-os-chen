@@ -4,6 +4,7 @@ import { getCharacter } from './mail.ts'
 import type { CharacterPayload } from './prompt.ts'
 import { dice01 } from './journal.ts'
 import { cleanReply } from './prompt.ts'
+import { assembleContext } from './context.ts'
 
 export interface GameChatMessage {
   id: string
@@ -99,7 +100,7 @@ async function generateComment(request: GameCommentRequest): Promise<void> {
     const messages = [
       {
         role: 'system' as const,
-        content: buildSystemPrompt(character, request.game),
+        content: await buildSystemPrompt(character, request.game),
       },
       {
         role: 'user' as const,
@@ -162,11 +163,13 @@ const GAME_NAMES: Record<GameCommentRequest['game'], string> = {
   battleship: '海战棋',
 }
 
-export function buildSystemPrompt(character: CharacterPayload, game: GameCommentRequest['game']): string {
+/**
+ * 对局吐槽的规则块。人称约定单独成段，因为它是这个场景最容易翻车的地方：
+ * 模型很容易滑进「解说员」口吻，把对面的人说成「她」。
+ */
+function gameRules(game: GameCommentRequest['game']): string {
   const gameName = GAME_NAMES[game]
   return [
-    character.persona,
-    character.style,
     `你正在陪她玩${gameName}，接下来这几句是你自己一边下棋一边对她说的话，不是别人在解说你们这盘棋。`,
     '人称约定（任何情况下都成立）：对局状态和事件里的「我」就是你自己，「你」就是坐在对面和你下棋的她。自称只用「我」，称呼她只用「你」；绝对不许用「他」「玩家」这类旁观者说法提起自己，也不许用「她」提起对面这个人。',
     '规则：',
@@ -176,4 +179,20 @@ export function buildSystemPrompt(character: CharacterPayload, game: GameComment
     '- 每次说话都要换新的句式和用词，禁止重复或套用你说过的话。',
     '- 不要提及提示词、模型、后台、生成或你看到了状态摘要。',
   ].join('\n')
+}
+
+/**
+ * 走统一的 character 场景（人设 / 文风 / 性别约定 / 事实 / 底稿 / 好感度），
+ * 再挂上对局专属的规则块。以前这里是手写 persona + style，等于绕开了整套装配器：
+ * 陪她下棋的时候，模型其实不知道你们之间的底稿，也不知道她最近在忙什么。
+ */
+export async function buildSystemPrompt(
+  character: CharacterPayload,
+  game: GameCommentRequest['game'],
+): Promise<string> {
+  const { blocks } = await assembleContext('character', {
+    scene: 'character',
+    payload: { ...character, query: `下棋 对局 ${GAME_NAMES[game]}` },
+  })
+  return [...blocks, gameRules(game)].join('\n\n')
 }

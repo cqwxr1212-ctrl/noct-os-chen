@@ -25,6 +25,7 @@ import { SettingsApp } from './screens/SettingsApp'
 import {
   getBook,
   getJournal,
+  getMusic,
   getMails,
   getMemo,
   getSharedCharacter,
@@ -59,6 +60,7 @@ import { speak } from './lib/speech'
 import { repairPush } from './lib/push'
 import { BookApp } from './screens/BookApp'
 import { JournalApp } from './screens/JournalApp'
+import { MusicApp } from './screens/MusicApp'
 import { GamesFolder } from './screens/GamesFolder'
 import { LudoApp } from './screens/LudoApp'
 import { BattleshipApp } from './screens/BattleshipApp'
@@ -77,7 +79,7 @@ function openTarget(url: string): AppId | null {
   // 通知带的是完整路径（如 "/?open=mail"），location.search 则自带 "?"，统一成 query 再解析
   const query = url.includes('?') ? url.slice(url.indexOf('?') + 1) : ''
   const name = new URLSearchParams(query).get('open')
-  if (name === 'chat' || name === 'mail' || name === 'gomoku' || name === 'battleship') return name
+  if (name === 'chat' || name === 'mail' || name === 'gomoku' || name === 'battleship' || name === 'music') return name
   return null
 }
 
@@ -129,6 +131,7 @@ export default function App() {
   const [mailbox, setMailbox] = useState<LocalMailbox>(() => loadLocalMailbox())
   const [bookUnread, setBookUnread] = useState(0)
   const [journalUnread, setJournalUnread] = useState(0)
+  const [musicUnread, setMusicUnread] = useState(0)
   const [memo, setMemo] = useState<MemoItem | null>(null)
   // 共享人设同步完成前不向后端推送本地人设，避免覆盖另一台设备已同步的人设
   const [personaSynced, setPersonaSynced] = useState(false)
@@ -285,6 +288,20 @@ export default function App() {
     return onEvent('journal', pollJournal)
   }, [pollJournal])
   useFallbackPoll(pollJournal, pollMs)
+
+  // 今日推荐角标：只在「今天有推荐且还没看过」时亮。GET /api/music 会懒生成，
+  // 所以这里不能主动拉 —— 只在 SSE 推 music 时刷新，避免首页一开就触发模型。
+  const pollMusic = useCallback(() => {
+    getMusic()
+      .then((s) => {
+        const rec = s.recommendation
+        const today = new Date()
+        const key = `${today.getFullYear()}-${String(today.getMonth() + 1).padStart(2, '0')}-${String(today.getDate()).padStart(2, '0')}`
+        setMusicUnread(rec && rec.day === key && !rec.seenAt ? 1 : 0)
+      })
+      .catch(() => {})
+  }, [])
+  useEffect(() => onEvent('music', pollMusic), [pollMusic])
 
   useEffect(() => {
     chatRef.current = chat
@@ -644,6 +661,8 @@ export default function App() {
         return <BookApp character={character} onBack={close} />
       case 'journal':
         return <JournalApp onBack={close} />
+      case 'music':
+        return <MusicApp characterName={character.name} onBack={close} />
       case 'gomoku':
         return <GomokuApp onBack={close} />
       case 'quiz':
@@ -687,6 +706,7 @@ export default function App() {
             memo={memo}
             bookUnread={bookUnread}
             journalUnread={journalUnread}
+            musicUnread={musicUnread}
             onOpen={openApp}
             onOpenGames={() => setGamesFolderOpen(true)}
             onOpenMemo={openMemo}

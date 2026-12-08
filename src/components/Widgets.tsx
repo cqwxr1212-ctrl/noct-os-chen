@@ -1,8 +1,10 @@
-import { useState } from 'react'
+import { useEffect, useState } from 'react'
 import { Window } from './Window'
 import { useClock, formatTime, formatDate, daysBetween } from '../lib/useClock'
 import type { OsState } from '../lib/types'
-import type { MailItem, MemoItem } from '../lib/api'
+import type { MailItem, MemoItem, MusicStatus } from '../lib/api'
+import { getMusic, pickMusic, stopMusic } from '../lib/api'
+import { onEvent } from '../lib/events'
 import { HeartOutlineIcon, MailIcon, WaveformIcon, AlbumDiscIcon } from './PixelArt'
 
 export function ClockWidget() {
@@ -166,26 +168,90 @@ export function MemoWidget({
   )
 }
 
-export function NowPlayingWidget({ characterName }: { characterName: string }) {
-  const [playing, setPlaying] = useState(true)
+function formatMs(ms: number) {
+  const total = Math.max(0, Math.floor(ms / 1000))
+  return `${Math.floor(total / 60).toString().padStart(2, '0')}:${(total % 60).toString().padStart(2, '0')}`
+}
+
+/**
+ * 正在播放：服务端给的是「开始时间 + 时长」，进度在这里按本地时钟推进，
+ * 不轮询、不跑服务端定时器。SSE 的 music 事件只用来换歌/停歌。
+ */
+export function NowPlayingWidget({ characterName, onOpen }: { characterName: string; onOpen?: () => void }) {
+  const [status, setStatus] = useState<MusicStatus | null>(null)
+  const [now, setNow] = useState(() => Date.now())
+
+  useEffect(() => {
+    let alive = true
+    const load = () => {
+      getMusic()
+        .then((s) => alive && setStatus(s))
+        .catch(() => {})
+    }
+    load()
+    const off = onEvent('music', load)
+    return () => {
+      alive = false
+      off()
+    }
+  }, [])
+
+  const current = status?.current ?? null
+  const playing = current ? current.playing : false
+
+  // 只在有歌在放时走秒；放完就停，不空转
+  useEffect(() => {
+    if (!playing) return
+    const id = setInterval(() => setNow(Date.now()), 1000)
+    return () => clearInterval(id)
+  }, [playing, current?.startedAt])
+
+  const positionMs = current ? Math.max(0, Math.min(current.durationMs, now - current.startedAt)) : 0
+  const pct = current && current.durationMs > 0 ? (positionMs / current.durationMs) * 100 : 0
+
+  const toggle = () => {
+    if (playing) {
+      stopMusic()
+        .then(setStatus)
+        .catch(() => {})
+    } else {
+      pickMusic()
+        .then(setStatus)
+        .catch(() => {})
+    }
+  }
+
   return (
     <Window icon={<WaveformIcon />} title="正在播放" dark className="window-player">
       <div className="player">
-        <div className="player-album">
+        <button
+          className="player-album"
+          onClick={onOpen}
+          aria-label="打开音乐"
+          disabled={!onOpen}
+        >
           <AlbumDiscIcon />
-        </div>
-        <div className="player-info">
-          <div className="player-title">把晚风暴给你</div>
-          <div className="player-artist">{characterName ? `${characterName}的晚安歌单` : '晚安歌单'}</div>
+        </button>
+        <button className="player-info" onClick={onOpen} disabled={!onOpen} aria-label="打开音乐">
+          <div className="player-title">{current?.title ?? '把晚风暴给你'}</div>
+          <div className="player-artist">
+            {current
+              ? current.artist || (characterName ? `${characterName}的晚安歌单` : '晚安歌单')
+              : characterName
+                ? `${characterName}的晚安歌单`
+                : '晚安歌单'}
+          </div>
           <div className="player-progress">
             <span className="player-bar">
-              <span className="player-bar-fill" />
+              <span className="player-bar-fill" style={{ width: `${pct}%` }} />
             </span>
-            <span className="player-time">01:28 / 03:42</span>
+            <span className="player-time">
+              {formatMs(positionMs)} / {formatMs(current?.durationMs ?? 210_000)}
+            </span>
           </div>
-        </div>
+        </button>
         <div className="player-controls">
-          <button className="player-btn" aria-label="上一首">
+          <button className="player-btn" aria-label="上一首" disabled>
             <svg width="16" height="16" viewBox="0 0 20 20" aria-hidden>
               <path d="M3 4v12M17 4 8 10l9 6V4Z" fill="none" stroke="currentColor" strokeWidth="1.7" />
             </svg>
@@ -193,7 +259,7 @@ export function NowPlayingWidget({ characterName }: { characterName: string }) {
           <button
             className="player-btn player-btn-main"
             aria-label={playing ? '暂停' : '播放'}
-            onClick={() => setPlaying((v) => !v)}
+            onClick={toggle}
           >
             {playing ? (
               <svg width="18" height="18" viewBox="0 0 20 20" aria-hidden>
@@ -205,7 +271,7 @@ export function NowPlayingWidget({ characterName }: { characterName: string }) {
               </svg>
             )}
           </button>
-          <button className="player-btn" aria-label="下一首">
+          <button className="player-btn" aria-label="下一首" disabled>
             <svg width="16" height="16" viewBox="0 0 20 20" aria-hidden>
               <path d="M17 4v12M3 4l9 6-9 6V4Z" fill="none" stroke="currentColor" strokeWidth="1.7" />
             </svg>

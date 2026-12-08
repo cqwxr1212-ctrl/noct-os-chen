@@ -31,6 +31,16 @@ import {
 } from './reading.ts'
 import { peekInbox, scanInbox } from './book-inbox.ts'
 import { getTodayMemo } from './memo.ts'
+import {
+  musicStatus,
+  pickForToday,
+  play as playMusic,
+  stop as stopMusic,
+  ensureRecommendation,
+  markRecommendationSeen,
+  setPrefs,
+  suggestCharPrefs,
+} from './music.ts'
 import { setLettersProvider, setSharedProvider } from './prompt.ts'
 import type { ChatPayload } from './prompt.ts'
 import { sharedContextPick } from './shared-memory.ts'
@@ -809,6 +819,54 @@ async function handleRequest(req: IncomingMessage, res: ServerResponse) {
       }
       if (req.method === 'POST' && url === '/api/pulse/poke') {
         json(res, 200, await poke())
+        return
+      }
+      // ---- 一起听歌（拟真层）：进度按真实时间现算，前端不轮询 ----
+      if (req.method === 'GET' && url === '/api/music') {
+        // 今日推荐懒生成：只有打开音乐 App 才会走到这里，不跑定时器、不推送
+        await ensureRecommendation()
+        json(res, 200, musicStatus())
+        return
+      }
+      if (req.method === 'POST' && url === '/api/music/seen') {
+        markRecommendationSeen()
+        json(res, 200, musicStatus())
+        return
+      }
+      if (req.method === 'POST' && url === '/api/music/prefs') {
+        const payload = parse<{ user?: unknown; char?: unknown }>(await readBody(req))
+        setPrefs({ user: payload?.user, char: payload?.char })
+        json(res, 200, musicStatus())
+        return
+      }
+      if (req.method === 'POST' && url === '/api/music/prefs/suggest') {
+        // 按人设生成一份初始偏好；不落盘，等用户确认后再 POST /api/music/prefs
+        json(res, 200, { char: await suggestCharPrefs() })
+        return
+      }
+      if (req.method === 'POST' && url === '/api/music/play') {
+        const payload = parse<{ title?: string; artist?: string; durationMs?: number; note?: string; by?: 'char' | 'user' }>(
+          await readBody(req),
+        )
+        try {
+          playMusic(
+            { title: payload?.title ?? '', artist: payload?.artist ?? '', durationMs: payload?.durationMs, note: payload?.note },
+            payload?.by === 'user' ? 'user' : 'char',
+          )
+        } catch (e) {
+          throw new LlmError(e instanceof Error ? e.message : '点歌失败', 400)
+        }
+        json(res, 200, musicStatus())
+        return
+      }
+      if (req.method === 'POST' && url === '/api/music/stop') {
+        stopMusic()
+        json(res, 200, musicStatus())
+        return
+      }
+      if (req.method === 'POST' && url === '/api/music/pick') {
+        pickForToday()
+        json(res, 200, musicStatus())
         return
       }
       if (req.method === 'GET' && url === '/api/pulse/pending') {
