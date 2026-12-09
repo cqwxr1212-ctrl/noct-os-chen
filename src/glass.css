@@ -1237,9 +1237,6 @@
   .cal-hero,
   .cal-card,
   .cal-row,
-  .chat-peer,
-  .composer,
-  .message-list,
   .chip,
   .peer-avatar,
   .book-shelf-item,
@@ -1305,8 +1302,7 @@
   :root[data-theme-style='noct-os'] .home-scroll .window {
     background-color: rgba(70, 63, 86, 0.9);
   }
-  :root[data-theme-style='noct-os'] .chat-peer,
-  :root[data-theme-style='noct-os'] .composer {
+  :root[data-theme-style='noct-os'] .chat-peer {
     background: rgba(54, 46, 70, 0.94);
   }
   :root[data-theme-style='noct-os'] .bubble-theirs {
@@ -1325,8 +1321,7 @@
   :root[data-theme-style='noct-os'] .home-scroll .window {
     background-color: rgba(70, 63, 86, 0.86);
   }
-  :root[data-theme-style='noct-os'] .chat-peer,
-  :root[data-theme-style='noct-os'] .composer {
+  :root[data-theme-style='noct-os'] .chat-peer {
     background-color: rgba(54, 46, 70, 0.88);
   }
   :root[data-theme-style='noct-os'] .bubble-theirs {
@@ -5009,7 +5004,9 @@
 /* ---------- 3. 聊天：气泡和输入条 ---------- */
 /* 消息区和输入条都不再套外框：气泡、输入框自己就是玻璃，直接浮在壁纸上，
    和首页小组件一样没有「框里再放框」的层次。 */
-:root[data-theme='noct-glass'] .app-body .message-list {
+/* 注意：聊天页的根是 .chat-screen，没有 .app-body，
+   所以这里必须用 .chat-screen 作用域，否则规则一条都命中不了。 */
+:root[data-theme='noct-glass'] .chat-screen .message-list {
   padding: 8px 0 10px;
   background: none;
   border: 0;
@@ -5019,7 +5016,7 @@
   backdrop-filter: none;
 }
 
-:root[data-theme='noct-glass'] .app-body .bubble-theirs {
+:root[data-theme='noct-glass'] .chat-screen .bubble-theirs {
   background-color: rgba(62, 53, 80, 0.1);
   background-image: var(--g-widget-image);
   border: 1px solid rgba(255, 255, 255, 0.08);
@@ -5030,7 +5027,7 @@
   backdrop-filter: var(--g-widget-filter);
 }
 
-:root[data-theme='noct-glass'] .app-body .bubble-mine {
+:root[data-theme='noct-glass'] .chat-screen .bubble-mine {
   background-color: rgba(126, 108, 158, 0.14);
   background-image: var(--g-widget-image);
   border: 1px solid rgba(255, 255, 255, 0.1);
@@ -5041,15 +5038,43 @@
   backdrop-filter: var(--g-widget-filter);
 }
 
-:root[data-theme='noct-glass'] .app-body .composer {
-  margin: 6px 0 8px;
+/* 输入条外圈整块去掉：不留底色、不留描边、不留圆角、不留模糊，
+   只让里面的输入框和发送键自己当玻璃片浮在壁纸上。 */
+:root[data-theme='noct-glass'] .chat-screen .composer {
+  margin: 6px 12px 8px;
   padding: 0;
   background: none;
+  background-image: none;
   border: 0;
   border-radius: 0;
   box-shadow: none;
   -webkit-backdrop-filter: none;
   backdrop-filter: none;
+}
+
+:root[data-theme='noct-glass'] .chat-screen .composer-input-row input {
+  background-color: rgba(255, 255, 255, 0.05);
+  background-image: linear-gradient(
+    180deg,
+    rgba(255, 255, 255, 0.06) 0%,
+    rgba(255, 255, 255, 0) 100%
+  );
+  border: 1px solid rgba(255, 255, 255, 0.1);
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.1);
+}
+
+:root[data-theme='noct-glass'] .chat-screen .composer-emoji {
+  background-color: rgba(255, 255, 255, 0.05);
+  background-image: linear-gradient(
+    150deg,
+    rgba(255, 255, 255, 0.1) 0%,
+    rgba(255, 255, 255, 0.02) 46%,
+    rgba(255, 255, 255, 0) 100%
+  );
+  border: 1px solid rgba(255, 255, 255, 0.1);
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.15),
+    0 4px 10px rgba(18, 12, 32, 0.14);
 }
 
 /* ---------- 4. 输入框 / 按钮 ---------- */
@@ -5415,10 +5440,7 @@
     .ludo-rollbar,
     .gomoku-board,
     .ludo-board,
-    .bs-board-inner,
-    .bubble-theirs,
-    .bubble-mine,
-    .composer
+    .bs-board-inner
   ) {
     background-color: rgba(48, 41, 64, 0.62);
     background-image: none;
@@ -5461,11 +5483,59 @@
     .ludo-rollbar,
     .gomoku-board,
     .ludo-board,
-    .bs-board-inner,
-    .bubble-theirs,
-    .bubble-mine,
-    .composer
+    .bs-board-inner
   ) {
     background-color: rgba(48, 41, 64, 0.5);
   }
+}
+
+/* 聊天气泡的兜底（.chat-screen 作用域，和上面的 .app-body 列表分开写） */
+@media (prefers-reduced-transparency: reduce) {
+  :root[data-theme='noct-glass'] :is(.chat-screen .bubble-theirs, .chat-screen .bubble-mine) {
+    background-color: rgba(48, 41, 64, 0.62);
+    background-image: none;
+    -webkit-backdrop-filter: none;
+    backdrop-filter: none;
+  }
+}
+
+@supports not ((backdrop-filter: blur(1px)) or (-webkit-backdrop-filter: blur(1px))) {
+  :root[data-theme='noct-glass'] :is(.chat-screen .bubble-theirs, .chat-screen .bubble-mine) {
+    background-color: rgba(48, 41, 64, 0.5);
+  }
+}
+
+/* ==========================================================================
+   聊天页：整页锁死在一屏内，不产生任何纵向滚动
+   --------------------------------------------------------------------------
+   之前 .chat-peer 的 margin-top 8px 和 .composer 的 margin-bottom 8px 是
+   加在 flex 高度之外的（外边距不参与 flex 分配），再加上 .chat-scroll 的
+   8px 上内边距，整页比视口高出 24px，手机上就会多出一条能上下拖的缝。
+   这里把外边距全部收进内边距，并给根节点加 overflow: hidden 兜底。
+   ========================================================================== */
+:root[data-theme='noct-glass'] .chat-screen {
+  height: 100%;
+  max-height: 100%;
+  overflow: hidden;
+  overscroll-behavior: none;
+}
+
+:root[data-theme='noct-glass'] .chat-screen .chat-peer {
+  margin: 0;
+  padding: 12px 12px 8px;
+}
+
+:root[data-theme='noct-glass'] .chat-screen .chat-scroll {
+  padding: 0 12px;
+}
+
+:root[data-theme='noct-glass'] .chat-screen .composer {
+  margin: 0;
+  padding: 6px 12px 8px;
+  /* 输入框 44px + 上下内边距 14px = 58px，正好顶到 Home 指示条上沿 */
+  min-height: 0;
+}
+
+:root[data-theme='noct-glass'] .chat-screen > .home-indicator {
+  flex: 0 0 auto;
 }
